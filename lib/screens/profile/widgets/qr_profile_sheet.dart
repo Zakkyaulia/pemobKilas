@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../services/user_api_service.dart';
+import '../../../utils/profile_link.dart';
 import '../../../theme/app_palette.dart';
 import '../../../theme/app_spacing.dart';
 import '../../../theme/home_colors.dart';
@@ -79,7 +80,9 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFCBD5E1),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -160,16 +163,16 @@ class _QrProfileSheetState extends State<QrProfileSheet>
 
   Widget _buildMyQrTab(BuildContext context, dynamic user, bool isDark) {
     final rawUsername = (user.username as String? ?? '').trim();
-    final cleanUsername = rawUsername.replaceAll('@', '').trim();
-    final qrData = cleanUsername.isNotEmpty
-        ? 'https://kilas.app/u/$cleanUsername'
-        : 'https://kilas.app';
+    final cleanUsername = ProfileLink.normalizeUsername(rawUsername);
+    final qrData = cleanUsername == null
+        ? null
+        : ProfileLink.forUsername(cleanUsername);
     final displayName = (user.nama as String? ?? '').trim().isNotEmpty
         ? user.nama as String
         : 'Mahasiswa UNAND';
     final displayUsername = rawUsername.isNotEmpty
         ? (rawUsername.startsWith('@') ? rawUsername : '@$rawUsername')
-        : '@unand';
+        : 'Profil belum tersedia';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.xxl),
@@ -193,21 +196,43 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                 RepaintBoundary(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: QrImageView(
-                      data: qrData,
-                      version: QrVersions.auto,
-                      size: 200.0,
-                      backgroundColor: Colors.white,
-                      padding: const EdgeInsets.all(10),
-                      eyeStyle: const QrEyeStyle(
-                        eyeShape: QrEyeShape.square,
-                        color: Color(0xFF0F172A),
-                      ),
-                      dataModuleStyle: const QrDataModuleStyle(
-                        dataModuleShape: QrDataModuleShape.square,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
+                    child: qrData == null
+                        ? SizedBox(
+                            width: 200,
+                            height: 200,
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text(
+                                    'Profil belum dapat dimuat.',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  TextButton(
+                                    onPressed: UserProfileRepository
+                                        .instance
+                                        .fetchProfileFromBackend,
+                                    child: const Text('Coba lagi'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : QrImageView(
+                            data: qrData,
+                            version: QrVersions.auto,
+                            size: 200.0,
+                            backgroundColor: Colors.white,
+                            padding: const EdgeInsets.all(10),
+                            eyeStyle: const QrEyeStyle(
+                              eyeShape: QrEyeShape.square,
+                              color: Color(0xFF0F172A),
+                            ),
+                            dataModuleStyle: const QrDataModuleStyle(
+                              dataModuleShape: QrDataModuleShape.square,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -247,18 +272,22 @@ class _QrProfileSheetState extends State<QrProfileSheet>
               ),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             ),
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: qrData));
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Tautan profil $displayUsername berhasil disalin ke clipboard!',
-                    style: HomeTextStyles.labelMd.copyWith(color: Colors.white),
-                  ),
-                  backgroundColor: const Color(0xFF1E293B),
-                ),
-              );
-            },
+            onPressed: qrData == null
+                ? null
+                : () {
+                    Clipboard.setData(ClipboardData(text: qrData));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Tautan profil $displayUsername berhasil disalin ke clipboard!',
+                          style: HomeTextStyles.labelMd.copyWith(
+                            color: Colors.white,
+                          ),
+                        ),
+                        backgroundColor: const Color(0xFF1E293B),
+                      ),
+                    );
+                  },
             icon: const Icon(Icons.copy_rounded, size: 16),
             label: Text(
               'Salin Tautan Profil',
@@ -275,7 +304,10 @@ class _QrProfileSheetState extends State<QrProfileSheet>
 
   Widget _buildScanQrTab(BuildContext context, bool isDark) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl, vertical: AppSpacing.lg),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xxl,
+        vertical: AppSpacing.lg,
+      ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -405,7 +437,9 @@ class _QrProfileSheetState extends State<QrProfileSheet>
             height: 22,
             child: CircularProgressIndicator(
               strokeWidth: 2.5,
-              valueColor: AlwaysStoppedAnimation<Color>(HomeColors.primaryContainer),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                HomeColors.primaryContainer,
+              ),
             ),
           ),
           const SizedBox(width: 14),
@@ -527,7 +561,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text(
-                          _scannedUser!.username,
+                          _scannedUser!.displayUsername,
                           style: HomeTextStyles.bodySm.copyWith(
                             color: HomeColors.primaryContainer,
                             fontWeight: FontWeight.w600,
@@ -554,11 +588,13 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                   elevation: 1,
                 ),
                 onPressed: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
+                  final navigator = Navigator.of(context);
+                  final user = _scannedUser!;
+                  navigator.pop();
+                  navigator.push(
                     MaterialPageRoute(
-                      builder: (context) => PublicProfileScreen.fromCampusUser(_scannedUser!),
+                      builder: (context) =>
+                          PublicProfileScreen.fromCampusUser(user),
                     ),
                   );
                 },
@@ -575,37 +611,13 @@ class _QrProfileSheetState extends State<QrProfileSheet>
     );
   }
 
-  String? _extractUsernameFromQr(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return null;
+  String? _extractUsernameFromQr(String raw) => ProfileLink.usernameFrom(raw);
 
-    final uri = Uri.tryParse(trimmed);
-    if (uri != null && uri.pathSegments.isNotEmpty) {
-      final segments = uri.pathSegments;
-      final uIndex = segments.indexOf('u');
-      if (uIndex != -1 && uIndex + 1 < segments.length) {
-        return segments[uIndex + 1].replaceAll('@', '').trim();
-      }
-      if (segments.length >= 2 && (segments[0] == 'user' || segments[0] == 'profile')) {
-        return segments[1].replaceAll('@', '').trim();
-      }
-    }
-
-    final schemeRegex = RegExp(r'kilas:\/\/(?:u|user)\/([a-zA-Z0-9_.]+)');
-    final match = schemeRegex.firstMatch(trimmed);
-    if (match != null) {
-      return match.group(1)?.replaceAll('@', '').trim();
-    }
-
-    final userMatch = RegExp(r'^@?([a-zA-Z0-9_.]{3,30})$').firstMatch(trimmed);
-    if (userMatch != null) {
-      return userMatch.group(1);
-    }
-
-    return null;
-  }
-
-  Future<void> _handleScanQr(BuildContext context, {bool fromGallery = false}) async {
+  Future<void> _handleScanQr(
+    BuildContext context, {
+    bool fromGallery = false,
+  }) async {
+    if (_isProcessingScan) return;
     final bool? allowCamera = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -620,7 +632,9 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                fromGallery ? Icons.photo_library_rounded : Icons.camera_alt_rounded,
+                fromGallery
+                    ? Icons.photo_library_rounded
+                    : Icons.camera_alt_rounded,
                 color: HomeColors.primaryContainer,
                 size: 22,
               ),
@@ -753,9 +767,13 @@ class _QrProfileSheetState extends State<QrProfileSheet>
           _scannedUser = null;
         });
 
-        final scannerController = MobileScannerController();
-        final BarcodeCapture? capture = await scannerController.analyzeImage(file.path);
-        await scannerController.dispose();
+        final scannerController = MobileScannerController(autoStart: false);
+        BarcodeCapture? capture;
+        try {
+          capture = await scannerController.analyzeImage(file.path);
+        } finally {
+          await scannerController.dispose();
+        }
 
         if (capture == null || capture.barcodes.isEmpty) {
           if (!context.mounted) return;
@@ -770,7 +788,15 @@ class _QrProfileSheetState extends State<QrProfileSheet>
           return;
         }
 
-        final rawValue = capture.barcodes.first.rawValue;
+        final values = capture.barcodes
+            .map((b) => b.rawValue)
+            .whereType<String>()
+            .toList();
+        final rawValue =
+            values
+                .where((raw) => ProfileLink.usernameFrom(raw) != null)
+                .firstOrNull ??
+            values.firstOrNull;
         if (rawValue == null || rawValue.trim().isEmpty) {
           if (!context.mounted) return;
           setState(() {
@@ -792,7 +818,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
           _isProcessingScan = false;
           _scannedUser = null;
           _scanStatusTitle = 'Gagal Memproses Gambar';
-          _scanStatusMessage = 'Terjadi kesalahan saat membaca file gambar: $e';
+          _scanStatusMessage = 'Gambar belum dapat dibaca. Coba pilih gambar QR yang lebih jelas.';
           _scanStatusIcon = Icons.error_outline_rounded;
           _scanStatusColor = const Color(0xFFEF4444);
         });
@@ -800,7 +826,10 @@ class _QrProfileSheetState extends State<QrProfileSheet>
     }
   }
 
-  Future<void> _processScannedQrData(BuildContext context, String rawData) async {
+  Future<void> _processScannedQrData(
+    BuildContext context,
+    String rawData,
+  ) async {
     final username = _extractUsernameFromQr(rawData);
     if (username == null) {
       if (!context.mounted) return;
@@ -808,7 +837,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
         _isProcessingScan = false;
         _scannedUser = null;
         _scanStatusTitle = 'Bukan QR Profil KILAS';
-        _scanStatusMessage = 'Kode QR yang dipindai bukan merupakan format profil mahasiswa KILAS.\n\nData terbaca:\n"$rawData"';
+        _scanStatusMessage = 'Gunakan QR profil dari KILAS dengan tautan https://kilas.app/u/username.';
         _scanStatusIcon = Icons.qr_code_2_rounded;
         _scanStatusColor = const Color(0xFFEF4444);
       });
@@ -824,8 +853,8 @@ class _QrProfileSheetState extends State<QrProfileSheet>
         setState(() {
           _isProcessingScan = false;
           _scannedUser = user;
-          _scanStatusTitle = 'QR Berhasil Divalidasi';
-          _scanStatusMessage = 'Profil mahasiswa terverifikasi: ${user.name} (${user.username})';
+          _scanStatusTitle = 'Profil Ditemukan';
+          _scanStatusMessage = '${user.name} (${user.displayUsername})';
           _scanStatusIcon = Icons.check_circle_rounded;
           _scanStatusColor = const Color(0xFF10B981);
         });
@@ -836,7 +865,8 @@ class _QrProfileSheetState extends State<QrProfileSheet>
           _isProcessingScan = false;
           _scannedUser = null;
           _scanStatusTitle = 'Mahasiswa Tidak Terdaftar';
-          _scanStatusMessage = 'Kode QR valid, namun akun @$username tidak ditemukan di database KILAS.';
+          _scanStatusMessage =
+              'Kode QR valid, namun akun @$username tidak ditemukan di database KILAS.';
           _scanStatusIcon = Icons.person_off_rounded;
           _scanStatusColor = const Color(0xFFEF4444);
         });
@@ -846,7 +876,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
           _isProcessingScan = false;
           _scannedUser = null;
           _scanStatusTitle = 'Koneksi Backend Terputus';
-          _scanStatusMessage = '$message\n\nPastikan adb reverse aktif (adb reverse tcp:3000 tcp:3000).';
+          _scanStatusMessage = message;
           _scanStatusIcon = Icons.wifi_off_rounded;
           _scanStatusColor = const Color(0xFFF59E0B);
         });
@@ -956,7 +986,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          user.username,
+                          user.displayUsername,
                           style: HomeTextStyles.bodySm.copyWith(
                             color: HomeColors.primaryContainer,
                             fontWeight: FontWeight.w600,
@@ -966,7 +996,10 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                         if (user.jurusan != null || user.fakultas != null) ...[
                           const SizedBox(height: 2),
                           Text(
-                            [user.jurusan, user.fakultas].whereType<String>().join(' • '),
+                            [
+                              user.jurusan,
+                              user.fakultas,
+                            ].whereType<String>().join(' • '),
                             style: HomeTextStyles.bodySm.copyWith(
                               color: AppPalette.textSecondary(context),
                               fontSize: 11.5,
@@ -987,19 +1020,23 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                   backgroundColor: HomeColors.primaryContainer,
                   foregroundColor: Colors.white,
                   minimumSize: const Size(double.infinity, 50),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
                   elevation: 2,
                 ),
                 onPressed: () {
+                  final navigator = Navigator.of(context);
                   Navigator.pop(ctx);
-                  Navigator.pop(context); // tutup sheet QR
-                  Navigator.push(
-                    context,
+                  navigator.pop(); // tutup sheet QR
+                  navigator.push(
                     MaterialPageRoute(
-                      builder: (context) => PublicProfileScreen.fromCampusUser(user),
+                      builder: (context) =>
+                          PublicProfileScreen.fromCampusUser(user),
                     ),
                   );
                 },
@@ -1039,4 +1076,3 @@ class _QrProfileSheetState extends State<QrProfileSheet>
     );
   }
 }
-

@@ -33,12 +33,35 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   int _selectedTab = 0;
+  int _revision = 0;
 
   @override
   void initState() {
     super.initState();
-    UserProfileRepository.instance.fetchProfileFromBackend();
-    ReportRepository.instance.fetchBookmarks();
+    _revision = ReportRepository.instance.contentRevision;
+    ReportRepository.instance.addListener(_onContentChanged);
+    _refreshProfileData();
+  }
+
+  @override
+  void dispose() {
+    ReportRepository.instance.removeListener(_onContentChanged);
+    super.dispose();
+  }
+
+  void _onContentChanged() {
+    final rev = ReportRepository.instance.contentRevision;
+    if (_revision == rev) return;
+    _revision = rev;
+    UserProfileRepository.instance.fetchMyStats();
+  }
+
+  Future<void> _refreshProfileData() async {
+    await Future.wait([
+      UserProfileRepository.instance.fetchProfileFromBackend(),
+      UserProfileRepository.instance.fetchMyStats(),
+      ReportRepository.instance.fetchBookmarks(),
+    ]);
   }
 
   void _navigateToSettings() {
@@ -74,78 +97,108 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ReportRepository.instance,
             ]),
             builder: (context, _) {
-              final profile = UserProfileRepository.instance.profile;
+              final repo = UserProfileRepository.instance;
+              final profile = repo.profile;
               final allReports = ReportRepository.instance.reports;
+              final cleanMyUsername =
+                  profile.username.replaceAll('@', '').trim().toLowerCase();
 
-              // Filter laporan milik pengguna saat ini (FR-05, FR-06)
-              final myReports = allReports.where((r) {
-                final matchesUsername = r.authorUsername != null &&
-                    r.authorUsername!.toLowerCase() ==
-                        profile.username.toLowerCase();
-                final matchesName =
-                    r.authorName.toLowerCase() == profile.nama.toLowerCase();
-                return matchesUsername || matchesName;
-              }).toList();
+              // Gunakan laporan & metrik langsung dari backend jika sudah dimuat,
+              // agar 100% konsisten dengan tampilan Profil Publik saat dikunjungi.
+              final List<ReportModel> myReports;
+              final int totalReports;
+              final int totalUpvotes;
+              final int reportsThisMonth;
+
+              if (repo.hasLoadedStats) {
+                myReports = repo.myReports;
+                totalReports = repo.totalReportsCount;
+                totalUpvotes = repo.totalUpvotesCount;
+                reportsThisMonth = repo.reportsThisMonthCount;
+              } else {
+                myReports = allReports.where((r) {
+                  if (profile.userId.isNotEmpty &&
+                      r.userId != null &&
+                      r.userId == profile.userId) {
+                    return true;
+                  }
+                  final authorUname = (r.authorUsername ?? '')
+                      .replaceAll('@', '')
+                      .trim()
+                      .toLowerCase();
+                  return cleanMyUsername.isNotEmpty &&
+                      authorUname == cleanMyUsername;
+                }).toList();
+                totalReports = myReports.length;
+                totalUpvotes = myReports.fold<int>(
+                  0,
+                  (acc, curr) => acc + curr.upvoteCount,
+                );
+                final now = DateTime.now();
+                reportsThisMonth = myReports
+                    .where((r) =>
+                        r.createdAt != null &&
+                        r.createdAt!.year == now.year &&
+                        r.createdAt!.month == now.month)
+                    .length;
+              }
 
               // Laporan bookmark milik pengguna (FR-10)
               final myBookmarks =
                   allReports.where((r) => r.isBookmarked).toList();
 
-              // Hitung total upvote yang diterima oleh laporan milik pengguna
-              final totalUpvotes = myReports.fold<int>(
-                0,
-                (acc, curr) => acc + curr.upvoteCount,
-              );
+              return RefreshIndicator(
+                edgeOffset: headerHeight,
+                onRefresh: _refreshProfileData,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  padding: EdgeInsets.only(
+                    top: headerHeight,
+                    bottom: bottomNavHeight,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 1. Header Profil (FR-03 & Identitas)
+                      ProfileHeader(user: profile),
 
-              // Laporan bulan ini (FR-B6)
-              final reportsThisMonth = myReports.length;
+                      const SizedBox(height: 8),
 
-              return SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: EdgeInsets.only(
-                  top: headerHeight,
-                  bottom: bottomNavHeight,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 1. Header Profil (FR-03 & Identitas)
-                    ProfileHeader(user: profile),
-
-                    const SizedBox(height: 8),
-
-                    // 2. Baris Statistik Pribadi (FR-17 & FR-B6)
-                    ProfileStatsRow(
-                      totalReports: myReports.length,
-                      totalUpvotes: totalUpvotes,
-                      reportsThisMonth: reportsThisMonth,
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // 3. Tab Bar (Laporan, Bookmark, Riwayat)
-                    ProfileTabBar(
-                      selectedIndex: _selectedTab,
-                      onTabChanged: (index) {
-                        setState(() => _selectedTab = index);
-                      },
-                      reportCount: myReports.length,
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // 4. Konten Tab Terpilih
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      child: _buildTabContent(
-                        _selectedTab,
-                        myReports: myReports,
-                        myBookmarks: myBookmarks,
+                      // 2. Baris Statistik Pribadi (FR-17 & FR-B6)
+                      ProfileStatsRow(
+                        totalReports: totalReports,
+                        totalUpvotes: totalUpvotes,
+                        reportsThisMonth: reportsThisMonth,
                       ),
-                    ),
 
-                    const SizedBox(height: 32),
-                  ],
+                      const SizedBox(height: 12),
+
+                      // 3. Tab Bar (Laporan, Bookmark, Riwayat)
+                      ProfileTabBar(
+                        selectedIndex: _selectedTab,
+                        onTabChanged: (index) {
+                          setState(() => _selectedTab = index);
+                        },
+                        reportCount: totalReports,
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      // 4. Konten Tab Terpilih
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 250),
+                        child: _buildTabContent(
+                          _selectedTab,
+                          myReports: myReports,
+                          myBookmarks: myBookmarks,
+                        ),
+                      ),
+
+                      const SizedBox(height: 32),
+                    ],
+                  ),
                 ),
               );
             },

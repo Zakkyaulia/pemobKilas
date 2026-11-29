@@ -93,7 +93,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Muat ulang feed dari laporan terbaru (buka Home & pull-to-refresh).
   Future<void> _refreshFeed() async {
     try {
-      await _repo.refresh();
+      final applied = await _repo.refresh();
+      if (!applied) return;
       if (mounted) setState(() => _initialError = null);
     } catch (e) {
       if (!mounted) return;
@@ -105,7 +106,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             const SnackBar(
-              content: Text('Gagal memperbarui laporan. Periksa koneksi lalu coba lagi.'),
+              content: Text(
+                'Gagal memperbarui laporan. Periksa koneksi lalu coba lagi.',
+              ),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -115,16 +118,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Kembali ke feed tanpa filter (semua laporan, terbaru di atas).
   Future<void> _clearFilter() async {
-    setState(() => _lastFilter = null);
     try {
-      await _repo.refresh(filter: ReportFilter.none);
+      final applied = await _repo.refresh(filter: ReportFilter.none);
+      if (applied && mounted) setState(() => _lastFilter = null);
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           const SnackBar(
-            content: Text('Gagal memuat ulang laporan. Periksa koneksi lalu coba lagi.'),
+            content: Text(
+              'Gagal memuat ulang laporan. Periksa koneksi lalu coba lagi.',
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -136,16 +141,27 @@ class _HomeScreenState extends State<HomeScreen> {
     final summary = _lastFilter?.summary ?? '';
     final total = _repo.totalCount;
     return Container(
-      margin: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.sm),
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
       padding: const EdgeInsets.only(left: 12),
       decoration: BoxDecoration(
         color: HomeColors.primaryContainer.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: HomeColors.primaryContainer.withValues(alpha: 0.3)),
+        border: Border.all(
+          color: HomeColors.primaryContainer.withValues(alpha: 0.3),
+        ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.filter_list, size: 18, color: HomeColors.primaryContainer),
+          const Icon(
+            Icons.filter_list,
+            size: 18,
+            color: HomeColors.primaryContainer,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: GestureDetector(
@@ -165,10 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          TextButton(
-            onPressed: _clearFilter,
-            child: const Text('Hapus'),
-          ),
+          TextButton(onPressed: _clearFilter, child: const Text('Hapus')),
         ],
       ),
     );
@@ -178,22 +191,28 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildFeedFooter(BuildContext context) {
     final secondary = AppPalette.textSecondary(context);
     Widget message(String text, {IconData? icon, Widget? action}) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: 32),
-          child: Column(
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 40, color: secondary),
-                const SizedBox(height: 12),
-              ],
-              Text(
-                text,
-                textAlign: TextAlign.center,
-                style: HomeTextStyles.bodySm.copyWith(color: secondary, height: 1.4),
-              ),
-              ?action,
-            ],
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xl,
+        vertical: 32,
+      ),
+      child: Column(
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 40, color: secondary),
+            const SizedBox(height: 12),
+          ],
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: HomeTextStyles.bodySm.copyWith(
+              color: secondary,
+              height: 1.4,
+            ),
           ),
-        );
+          ?action,
+        ],
+      ),
+    );
 
     // Halaman pertama belum pernah berhasil dimuat
     if (!_repo.hasLoadedOnce) {
@@ -214,7 +233,10 @@ class _HomeScreenState extends State<HomeScreen> {
         return message(
           'Tidak ada laporan yang cocok dengan filter ini.',
           icon: Icons.search_off_rounded,
-          action: TextButton(onPressed: _clearFilter, child: const Text('Hapus filter')),
+          action: TextButton(
+            onPressed: _clearFilter,
+            child: const Text('Hapus filter'),
+          ),
         );
       }
       return message(
@@ -227,7 +249,11 @@ class _HomeScreenState extends State<HomeScreen> {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 24),
         child: Center(
-          child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5)),
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
         ),
       );
     }
@@ -290,8 +316,11 @@ class _HomeScreenState extends State<HomeScreen> {
             content: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.filter_list,
-                    size: _kToastIconSize, color: Colors.blueAccent),
+                const Icon(
+                  Icons.filter_list,
+                  size: _kToastIconSize,
+                  color: Colors.blueAccent,
+                ),
                 const SizedBox(width: _kToastGap),
                 Flexible(
                   child: Text(
@@ -335,7 +364,8 @@ class _HomeScreenState extends State<HomeScreen> {
       UserProfileRepository.instance.addActivity(
         actionType: ActivityActionType.upvote,
         title: 'Memberikan Upvote',
-        description: 'Upvote pada laporan "${report.title ?? "Laporan Kampus"}"',
+        description:
+            'Upvote pada laporan "${report.title ?? "Laporan Kampus"}"',
         reportId: report.id,
       );
     }
@@ -542,9 +572,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _navigateToPublicProfile(ReportModel report) {
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => PublicProfileScreen.fromReport(report),
-      ),
+      MaterialPageRoute(builder: (_) => PublicProfileScreen.fromReport(report)),
     );
   }
 
@@ -575,10 +603,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 top: headerHeight,
                 bottom: bottomNavHeight,
               ),
-              itemCount: _repo.length + 1 + (_repo.activeFilter.isActive ? 1 : 0),
+              itemCount:
+                  _repo.length + 1 + (_repo.activeFilter.isActive ? 1 : 0),
               itemBuilder: (context, index) {
                 final hasFilterBar = _repo.activeFilter.isActive;
-                if (hasFilterBar && index == 0) return _buildActiveFilterBar(context);
+                if (hasFilterBar && index == 0) {
+                  return _buildActiveFilterBar(context);
+                }
                 final i = hasFilterBar ? index - 1 : index;
                 if (i == _repo.length) return _buildFeedFooter(context);
                 final report = _repo[i];
@@ -603,7 +634,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         onUpvoteCooldown: _handleFeedUpvoteCooldown,
                         onBookmarkChanged: (isBookmarked) =>
                             _handleFeedBookmark(i, isBookmarked),
-                        onSharePressed: () => _showShareToast(context, report.id),
+                        onSharePressed: () =>
+                            _showShareToast(context, report.id),
                       ),
                     ],
                   ),
@@ -672,9 +704,12 @@ class _FeedItem extends StatelessWidget {
 
   ReportCardHeader _buildHeader() {
     final currentUser = UserProfileRepository.instance.currentUser;
-    final isCurrentUser = report.authorName == currentUser.nama ||
+    final isCurrentUser =
+        report.authorName == currentUser.nama ||
         report.authorUsername == currentUser.username;
-    final effectiveAvatar = isCurrentUser ? currentUser.fotoProfil : report.authorAvatarUrl;
+    final effectiveAvatar = isCurrentUser
+        ? currentUser.fotoProfil
+        : report.authorAvatarUrl;
 
     final Widget avatar = UserAvatar(
       avatarUrl: effectiveAvatar,

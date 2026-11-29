@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 
-import 'dummy_map_data.dart';
+import 'report_geo_data.dart';
 
 // ── Konfigurasi klasifikasi kepadatan relatif ────────────────────────────────
 
@@ -22,9 +22,10 @@ const double _kBaseThreshold = 0.06;
 const double _kBlendBand = 0.035;
 
 /// Referensi kepadatan minimum, setara dengan N laporan yang bertumpuk di
-/// satu titik. Mencegah dataset kecil (mis. 1 laporan) langsung mencapai
-/// 100% dan menghasilkan zona "Tinggi" yang besar.
-const double _kMinReferenceMass = 4.0;
+/// satu titik. Dengan nilai 2.0, 1 laporan menghasilkan kepadatan relatif
+/// 0.50 (zona "Sedang"/amber terlihat jelas tanpa harus zoom), sedangkan
+/// tumpukan ≥2 laporan mencapai zona "Tinggi" (≥0.70).
+const double _kMinReferenceMass = 2.0;
 
 /// Persentil kepadatan di lokasi laporan yang dipakai sebagai referensi
 /// (lebih tahan outlier dibanding nilai maksimum mutlak).
@@ -32,16 +33,17 @@ const double _kReferencePercentile = 0.95;
 
 /// Batas bandwidth kernel (meter), proporsional dengan skala kampus.
 const double _kMinBandwidthM = 40;
+const double _kDefaultSingleBandwidthM = 100;
 const double _kMaxBandwidthM = 160;
 
 /// Resolusi grid: ukuran sel ≈ bandwidth / faktor ini, dibatasi maks piksel.
 const double _kCellsPerBandwidth = 10;
 const int _kMaxGridSide = 256;
 
-// ── Palet zona (warna tidak jenuh + alpha rendah agar detail peta terbaca) ──
+// ── Palet zona (warna tidak jenuh + alpha seimbang di atas poligon vektor) ──
 const _kNormal = (r: 0x86, g: 0xD4, b: 0xB0, a: 0.30); // soft green
-const _kMedium = (r: 0xFF, g: 0xCC, b: 0x5C, a: 0.44); // amber
-const _kHigh = (r: 0xEF, g: 0x7D, b: 0x72, a: 0.50); // coral / soft red
+const _kMedium = (r: 0xFB, g: 0xBF, b: 0x24, a: 0.54); // warm amber
+const _kHigh = (r: 0xEF, g: 0x44, b: 0x44, a: 0.60); // vibrant coral red
 
 /// Hasil visualisasi zona kepadatan yang siap ditampilkan pada peta.
 class DensityZonesOverlay {
@@ -140,7 +142,7 @@ _DensityGrid? _computeDensityGrid(
       )
       .toList(growable: false);
   final hasBoundary = boundary.length >= 3;
-  if (valid.isEmpty && !hasBoundary) return null;
+  if (valid.isEmpty) return null;
 
   // Proyeksi equirectangular lokal (akurat untuk cakupan ~1–2 km).
   final anchor = valid.isNotEmpty
@@ -165,13 +167,18 @@ _DensityGrid? _computeDensityGrid(
   }
 
   // Bandwidth: Silverman's rule of thumb, dibatasi skala kampus.
+  // Jika hanya ada 1 titik (sigma == 0), gunakan bandwidth default kampus
+  // agar area perubahan warna tetap terlihat jelas sebelum di-zoom.
   double sx = 0, sy = 0;
   for (var i = 0; i < n; i++) {
     sx += xs[i] * xs[i];
     sy += ys[i] * ys[i];
   }
   final sigma = n == 0 ? 0.0 : sqrt((sx + sy) / (2 * n));
-  final h = (n == 0 ? 0.0 : 1.06 * sigma * pow(n, -0.2))
+  final rawH = n == 0
+      ? 0.0
+      : (sigma == 0.0 ? _kDefaultSingleBandwidthM : 1.06 * sigma * pow(n, -0.2));
+  final h = rawH
       .clamp(_kMinBandwidthM, _kMaxBandwidthM)
       .toDouble();
   final cutoff = 3 * h;
@@ -247,37 +254,49 @@ _DensityGrid? _computeDensityGrid(
       ? _rasterizeInside(bx, by, w, hgt, minX, maxY, cell)
       : null;
 
-  // Pewarnaan: kategori dari kepadatan relatif, dengan transisi lembut.
+  // Pewarnaan: kategori dari kepadatan relatif, dengan transisi radial lembut.
   final pixels = Uint8List(w * hgt * 4);
   for (var k = 0; k < density.length; k++) {
     final rel = density[k] / reference;
-    double tBase;
     if (inside != null) {
-      // Dalam batas kampus: minimal hijau dasar; di luar: transparan.
+      // Area hijau dasar sudah digambar secara vektor oleh PolygonLayer,
+      // sehingga bitmap ini hanya merender pendaran hotspot Kuning/Merah.
       if (inside[k] == 0) continue;
-      tBase = 1;
+      final tMed = _smoothBand(kDensityMediumThreshold, 0.14, rel);
+      if (tMed <= 0) continue;
+      final tHigh = _smoothBand(kDensityHighThreshold, 0.12, rel);
+
+      final r = _lerp(_kMedium.r, _kHigh.r, tHigh);
+      final g = _lerp(_kMedium.g, _kHigh.g, tHigh);
+      final b = _lerp(_kMedium.b, _kHigh.b, tHigh);
+      final a = _lerp(_kMedium.a, _kHigh.a, tHigh) * tMed;
+
+      final o = k * 4;
+      pixels[o] = r.round();
+      pixels[o + 1] = g.round();
+      pixels[o + 2] = b.round();
+      pixels[o + 3] = (a * 255).round();
     } else {
       if (rel < _kBaseThreshold - _kBlendBand) continue;
-      tBase = _smooth(_kBaseThreshold, rel);
+      final tBase = _smooth(_kBaseThreshold, rel);
+      final tMed = _smooth(kDensityMediumThreshold, rel);
+      final tHigh = _smooth(kDensityHighThreshold, rel);
+
+      var r = _lerp(_kNormal.r, _kMedium.r, tMed);
+      var g = _lerp(_kNormal.g, _kMedium.g, tMed);
+      var b = _lerp(_kNormal.b, _kMedium.b, tMed);
+      var a = _lerp(_kNormal.a, _kMedium.a, tMed);
+      r = _lerp(r, _kHigh.r, tHigh);
+      g = _lerp(g, _kHigh.g, tHigh);
+      b = _lerp(b, _kHigh.b, tHigh);
+      a = _lerp(a, _kHigh.a, tHigh) * tBase;
+
+      final o = k * 4;
+      pixels[o] = r.round();
+      pixels[o + 1] = g.round();
+      pixels[o + 2] = b.round();
+      pixels[o + 3] = (a * 255).round();
     }
-
-    final tMed = _smooth(kDensityMediumThreshold, rel);
-    final tHigh = _smooth(kDensityHighThreshold, rel);
-
-    var r = _lerp(_kNormal.r, _kMedium.r, tMed);
-    var g = _lerp(_kNormal.g, _kMedium.g, tMed);
-    var b = _lerp(_kNormal.b, _kMedium.b, tMed);
-    var a = _lerp(_kNormal.a, _kMedium.a, tMed);
-    r = _lerp(r, _kHigh.r, tHigh);
-    g = _lerp(g, _kHigh.g, tHigh);
-    b = _lerp(b, _kHigh.b, tHigh);
-    a = _lerp(a, _kHigh.a, tHigh) * tBase;
-
-    final o = k * 4;
-    pixels[o] = r.round();
-    pixels[o + 1] = g.round();
-    pixels[o + 2] = b.round();
-    pixels[o + 3] = (a * 255).round();
   }
 
   final bounds = LatLngBounds(
@@ -341,8 +360,11 @@ Uint8List _rasterizeInside(
 }
 
 /// Smoothstep 0→1 di sekitar [edge] selebar ±[_kBlendBand].
-double _smooth(double edge, double x) {
-  final t = ((x - (edge - _kBlendBand)) / (2 * _kBlendBand)).clamp(0.0, 1.0);
+double _smooth(double edge, double x) => _smoothBand(edge, _kBlendBand, x);
+
+/// Smoothstep 0→1 di sekitar [edge] selebar ±[band].
+double _smoothBand(double edge, double band, double x) {
+  final t = ((x - (edge - band)) / (2 * band)).clamp(0.0, 1.0);
   return t * t * (3 - 2 * t);
 }
 

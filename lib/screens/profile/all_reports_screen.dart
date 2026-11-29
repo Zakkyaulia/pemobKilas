@@ -10,6 +10,7 @@ import '../../theme/home_text_styles.dart';
 import '../home/data/report_repository.dart';
 import '../home/models/report_model.dart';
 import '../home/report_detail_screen.dart';
+import 'data/user_profile_repository.dart';
 
 
 /// Halaman khusus untuk melihat seluruh laporan mahasiswa secara penuh (Daftar Lengkap).
@@ -26,6 +27,12 @@ class _AllReportsScreenState extends State<AllReportsScreen> {
   String _selectedFilter = 'Semua';
 
   @override
+  void initState() {
+    super.initState();
+    UserProfileRepository.instance.fetchMyStats();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
     final isDark = AppPalette.isDark(context);
@@ -33,12 +40,32 @@ class _AllReportsScreenState extends State<AllReportsScreen> {
     return Scaffold(
       backgroundColor: AppPalette.canvas(context),
       body: ListenableBuilder(
-        listenable: ReportRepository.instance,
+        listenable: Listenable.merge([
+          UserProfileRepository.instance,
+          ReportRepository.instance,
+        ]),
         builder: (context, _) {
-          final allReports = ReportRepository.instance.reports;
-          final myReports = allReports
-              .where((r) => r.authorUsername == '@ghezz')
-              .where((r) {
+          final repo = UserProfileRepository.instance;
+          final profile = repo.profile;
+          final cleanMyUsername =
+              profile.username.replaceAll('@', '').trim().toLowerCase();
+          final sourceReports = repo.hasLoadedStats
+              ? repo.myReports
+              : ReportRepository.instance.reports.where((r) {
+                  if (profile.userId.isNotEmpty &&
+                      r.userId != null &&
+                      r.userId == profile.userId) {
+                    return true;
+                  }
+                  final authorUname = (r.authorUsername ?? '')
+                      .replaceAll('@', '')
+                      .trim()
+                      .toLowerCase();
+                  return cleanMyUsername.isNotEmpty &&
+                      authorUname == cleanMyUsername;
+                }).toList();
+
+          final myReports = sourceReports.where((r) {
             if (_selectedFilter == 'Kondisi Kampus') {
               return r.badgeLabel == 'Kondisi Kampus';
             }

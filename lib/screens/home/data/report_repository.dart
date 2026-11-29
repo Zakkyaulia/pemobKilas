@@ -32,11 +32,29 @@ class ReportFilter {
 
 /// Singleton repository that holds the live list of reports.
 ///
-/// Both Home, Map, Search, and Profile screens read from this single source of truth
-/// so that upvote counts, bookmark states, and other mutations are
-/// always in sync across the app and synced with the backend REST API.
+/// Home dan pencarian laporan berbagi feed ini. Peta dan profil publik
+/// mengambil data sendiri agar tidak dibatasi filter/paginasi feed.
+typedef ReportPageLoader = Future<ReportPage> Function({
+  String? category,
+  String? q,
+  String? sort,
+  DateTime? from,
+  required int page,
+  required int limit,
+});
+
 class ReportRepository extends ChangeNotifier {
-  ReportRepository._();
+  ReportRepository._({ReportPageLoader? loadPage})
+    : _loadPage = loadPage ?? ReportApiService.getReports;
+
+  @visibleForTesting
+  factory ReportRepository.forTesting({required ReportPageLoader loadPage}) =>
+      ReportRepository._(loadPage: loadPage);
+
+  final ReportPageLoader _loadPage;
+  int _generation = 0;
+  int _contentRevision = 0;
+  int get contentRevision => _contentRevision;
 
   static final ReportRepository _instance = ReportRepository._();
 
@@ -109,6 +127,7 @@ class ReportRepository extends ChangeNotifier {
   /// Tambahkan laporan baru di urutan teratas (paling baru).
   void addReport(ReportModel report) {
     _reports.insert(0, report);
+    _contentRevision += 1;
     notifyListeners();
   }
 
@@ -117,8 +136,9 @@ class ReportRepository extends ChangeNotifier {
     final index = _reports.indexWhere((r) => r.id == id);
     if (index != -1) {
       _reports.removeAt(index);
-      notifyListeners();
     }
+    _contentRevision += 1;
+    notifyListeners();
   }
 
   /// Find the index of a report by its [id]. Returns -1 if not found.
@@ -130,61 +150,72 @@ class ReportRepository extends ChangeNotifier {
   /// berubah). Tanpa [filter], filter yang sedang aktif tetap dipakai.
   ///
   /// Melempar [ReportException] jika gagal; daftar lama tetap dipertahankan.
-  Future<void> refresh({ReportFilter? filter}) async {
-    if (filter != null) _filter = filter;
+  Future<bool> refresh({ReportFilter? filter}) async {
+    final generation = ++_generation;
+    final nextFilter = filter ?? _filter;
     _isLoading = true;
+    _isLoadingMore = false;
     _loadMoreError = null;
     notifyListeners();
-
     try {
-      final result = await ReportApiService.getReports(
-        category: _filter.category,
-        q: _filter.query,
-        sort: _filter.sort,
-        from: _filter.from,
+      final result = await _loadPage(
+        category: nextFilter.category,
+        q: nextFilter.query,
+        sort: nextFilter.sort,
+        from: nextFilter.from,
         page: 1,
         limit: pageSize,
       );
+      if (generation != _generation) return false;
+      // Filter baru menjadi aktif hanya setelah permintaan berhasil.
+      _filter = nextFilter;
       _reports = List<ReportModel>.from(result.items);
       _totalCount = result.total;
       _page = 1;
       _hasMore = result.hasMore;
       _hasLoadedOnce = true;
+      return true;
+    } catch (_) {
+      if (generation != _generation) return false;
+      rethrow;
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (generation == _generation) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
-  /// Memuat halaman berikutnya dan menyambungkannya di bawah daftar.
-  /// Diabaikan bila sedang memuat atau sudah tidak ada data lagi.
   Future<void> loadMore() async {
     if (_isLoading || _isLoadingMore || !_hasMore || !_hasLoadedOnce) return;
-
+    final generation = _generation;
+    final filter = _filter;
+    final nextPage = _page + 1;
     _isLoadingMore = true;
     _loadMoreError = null;
     notifyListeners();
-
     try {
-      final result = await ReportApiService.getReports(
-        category: _filter.category,
-        q: _filter.query,
-        sort: _filter.sort,
-        from: _filter.from,
-        page: _page + 1,
+      final result = await _loadPage(
+        category: filter.category,
+        q: filter.query,
+        sort: filter.sort,
+        from: filter.from,
+        page: nextPage,
         limit: pageSize,
       );
-      // Buang laporan yang sudah tampil: urutan bisa bergeser jika ada
-      // laporan baru diunggah di antara dua pengambilan.
+      if (generation != _generation) return;
       final existingIds = _reports.map((r) => r.id).toSet();
-      _reports.addAll(result.items.where((r) => !existingIds.contains(r.id)));
-      _page += 1;
+      _reports.addAll(result.items.where((r) => existingIds.add(r.id)));
+      _page = nextPage;
+      _totalCount = result.total;
       _hasMore = result.hasMore;
     } catch (e) {
-      _loadMoreError = e.toString();
+      if (generation == _generation) _loadMoreError = e.toString();
     } finally {
-      _isLoadingMore = false;
-      notifyListeners();
+      if (generation == _generation) {
+        _isLoadingMore = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -210,6 +241,7 @@ class ReportRepository extends ChangeNotifier {
 
     // Sisipkan langsung ke daftar lokal paling atas
     _reports.insert(0, report);
+    _contentRevision += 1;
     notifyListeners();
     return report;
   }
@@ -229,7 +261,9 @@ class ReportRepository extends ChangeNotifier {
       category: category,
     );
 
+    _contentRevision += 1;
     updateById(reportId, updated);
+    notifyListeners();
     return updated;
   }
 
@@ -244,23 +278,40 @@ class ReportRepository extends ChangeNotifier {
     // 1. Optimistic update (UI responsif seketika)
     final idx = indexById(id);
     if (idx != -1) {
-      updateAt(idx, _reports[idx].copyWith(isUpvoted: isUpvoted, upvoteCount: count));
+      updateAt(
+        idx,
+        _reports[idx].copyWith(isUpvoted: isUpvoted, upvoteCount: count),
+      );
     }
 
     try {
       // 2. Kirim toggle ke backend
       final res = await ReportApiService.toggleUpvote(id);
-      if (idx != -1) {
+      _contentRevision += 1;
+      final currentIndex = indexById(id);
+      if (currentIndex != -1) {
         updateAt(
-          idx,
-          _reports[idx].copyWith(isUpvoted: res.isUpvoted, upvoteCount: res.upvoteCount),
+          currentIndex,
+          _reports[currentIndex].copyWith(
+            isUpvoted: res.isUpvoted,
+            upvoteCount: res.upvoteCount,
+          ),
         );
+      } else {
+        notifyListeners();
       }
       return true;
     } catch (_) {
       // Jika request API gagal, rollback ke nilai sebelumnya
-      if (idx != -1) {
-        updateAt(idx, _reports[idx].copyWith(isUpvoted: !isUpvoted, upvoteCount: count + (isUpvoted ? -1 : 1)));
+      final currentIndex = indexById(id);
+      if (currentIndex != -1) {
+        updateAt(
+          currentIndex,
+          _reports[currentIndex].copyWith(
+            isUpvoted: !isUpvoted,
+            upvoteCount: count + (isUpvoted ? -1 : 1),
+          ),
+        );
       }
       return false;
     }
@@ -275,13 +326,21 @@ class ReportRepository extends ChangeNotifier {
 
     try {
       final res = await ReportApiService.toggleBookmark(id);
-      if (idx != -1) {
-        updateAt(idx, _reports[idx].copyWith(isBookmarked: res));
+      final currentIndex = indexById(id);
+      if (currentIndex != -1) {
+        updateAt(
+          currentIndex,
+          _reports[currentIndex].copyWith(isBookmarked: res),
+        );
       }
       return true;
     } catch (_) {
-      if (idx != -1) {
-        updateAt(idx, _reports[idx].copyWith(isBookmarked: !isBookmarked));
+      final currentIndex = indexById(id);
+      if (currentIndex != -1) {
+        updateAt(
+          currentIndex,
+          _reports[currentIndex].copyWith(isBookmarked: !isBookmarked),
+        );
       }
       return false;
     }
