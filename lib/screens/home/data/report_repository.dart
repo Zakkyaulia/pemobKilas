@@ -144,6 +144,12 @@ class ReportRepository extends ChangeNotifier {
   /// Find the index of a report by its [id]. Returns -1 if not found.
   int indexById(String id) => _reports.indexWhere((r) => r.id == id);
 
+  /// Mencari satu laporan berdasarkan [id], atau `null` jika tidak ada di cache lokal.
+  ReportModel? findById(String id) {
+    final idx = indexById(id);
+    return idx != -1 ? _reports[idx] : null;
+  }
+
   // ── Integrasi REST API Backend KILAS ───────────────────────────────────────
 
   /// Memuat ulang feed dari halaman 1 (buka Home, pull-to-refresh, atau filter

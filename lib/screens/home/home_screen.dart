@@ -1,6 +1,8 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../main.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/home_colors.dart';
@@ -604,13 +606,30 @@ class _HomeScreenState extends State<HomeScreen> {
                 bottom: bottomNavHeight,
               ),
               itemCount:
-                  _repo.length + 1 + (_repo.activeFilter.isActive ? 1 : 0),
+                  _repo.length + 2 + (_repo.activeFilter.isActive ? 1 : 0),
               itemBuilder: (context, index) {
+                if (index == 0) {
+                  return ColoredBox(
+                    color: AppPalette.surface(context),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const _RegistrationCard(),
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: AppPalette.divider(context),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                final offsetIndex = index - 1;
                 final hasFilterBar = _repo.activeFilter.isActive;
-                if (hasFilterBar && index == 0) {
+                if (hasFilterBar && offsetIndex == 0) {
                   return _buildActiveFilterBar(context);
                 }
-                final i = hasFilterBar ? index - 1 : index;
+                final i = hasFilterBar ? offsetIndex - 1 : offsetIndex;
                 if (i == _repo.length) return _buildFeedFooter(context);
                 final report = _repo[i];
                 return ColoredBox(
@@ -744,6 +763,94 @@ class _FeedItem extends StatelessWidget {
       metaText: report.locationDisplay,
       badge: badge,
       onAuthorTap: onAuthorTap,
+    );
+  }
+}
+
+/// Menampilkan status izin notifikasi dan Firebase Installation ID (FID) perangkat.
+/// Nilai FID dipakai untuk mengirim notifikasi uji dari Firebase Console.
+class _RegistrationCard extends StatelessWidget {
+  const _RegistrationCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      color: AppPalette.surface(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Status perangkat',
+            style: HomeTextStyles.labelLg.copyWith(
+              fontWeight: FontWeight.w700,
+              color: AppPalette.textPrimary(context),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ValueListenableBuilder<AuthorizationStatus?>(
+            valueListenable: notificationService.authorizationStatus,
+            builder: (context, status, _) {
+              return Text(
+                'Izin notifikasi: ${status ?? "belum diketahui"}',
+                style: HomeTextStyles.bodySm.copyWith(
+                  color: AppPalette.textSecondary(context),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          ValueListenableBuilder<String?>(
+            valueListenable: notificationService.installationId,
+            builder: (context, id, _) {
+              if (id == null) {
+                return Row(
+                  children: [
+                    const SizedBox(
+                      height: 16,
+                      width: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      'Mendaftarkan perangkat ke FCM...',
+                      style: HomeTextStyles.bodySm.copyWith(
+                        color: AppPalette.textSecondary(context),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SelectableText(
+                    id,
+                    style: HomeTextStyles.bodySm.copyWith(
+                      color: AppPalette.textPrimary(context),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: id));
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Installation ID berhasil disalin'),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.copy, size: 18),
+                    label: const Text('Salin Installation ID'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }

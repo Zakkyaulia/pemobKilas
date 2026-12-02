@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1051706889095",
+    "project_id": "notifikasi-2411522036",
+    "storage_bucket": "notifikasi-2411522036.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1051706889095:android:cbc42fa11fa3202782f922",
+        "android_client_info": {
+          "package_name": "com.example.pemob_kilas"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDlLqNlLx7dyA0EeDGPt3bJudJdhpdXNHk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

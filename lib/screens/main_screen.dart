@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../main.dart';
 import '../widgets/home/home_bottom_nav.dart';
 import 'home/home_screen.dart';
 import 'map/map_screen.dart';
@@ -41,6 +42,9 @@ class _MainScreenState extends State<MainScreen> {
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: _navToPage(_currentIndex));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      notificationService.consumePendingMessage();
+    });
   }
 
   @override
