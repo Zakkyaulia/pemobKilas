@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -6,9 +5,10 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/home_colors.dart';
-import '../../theme/home_shadows.dart';
 import '../../theme/home_text_styles.dart';
 import '../home/data/report_repository.dart';
+import 'data/public_profile_repository.dart';
+import '../../utils/profile_link.dart';
 import '../home/models/report_model.dart';
 import '../home/report_detail_screen.dart';
 
@@ -28,7 +28,7 @@ import '../../widgets/profile/stat_metric_card.dart';
 /// - Menampilkan daftar laporan yang dipublikasikan oleh mahasiswa tersebut.
 /// - Tombol interaktif untuk menyalin tautan profil dan menampilkan QR publik.
 /// - Menjamin privasi: TIDAK menampilkan tab bookmark (privat), riwayat aktivitas pribadi (audit log), atau tombol edit/pengaturan akun.
-class PublicProfileScreen extends StatelessWidget {
+class PublicProfileScreen extends StatefulWidget {
   const PublicProfileScreen({
     super.key,
     required this.name,
@@ -37,21 +37,19 @@ class PublicProfileScreen extends StatelessWidget {
     this.initials,
     this.jurusan,
     this.fakultas,
-    this.bio = 'Mahasiswa aktif Universitas Andalas.',
+    this.bio = '',
     this.avatarBgColor,
     this.avatarFgColor,
   });
 
   /// Factory untuk membuat [PublicProfileScreen] dari sebuah [ReportModel].
   factory PublicProfileScreen.fromReport(ReportModel report) {
-    final cleanUsername = report.authorUsername ??
-        '@${report.authorName.toLowerCase().replaceAll(' ', '')}';
+    final cleanUsername = report.authorUsername ?? '';
     return PublicProfileScreen(
       name: report.authorName,
       username: cleanUsername,
       avatarUrl: report.authorAvatarUrl,
       initials: report.authorInitials,
-      bio: 'Civitas Universitas Andalas yang aktif berkontribusi melaporkan kondisi kampus.',
       avatarBgColor: report.avatarBgColor,
       avatarFgColor: report.avatarFgColor,
     );
@@ -82,226 +80,172 @@ class PublicProfileScreen extends StatelessWidget {
   final Color? avatarBgColor;
   final Color? avatarFgColor;
 
-  String get _displayInitials {
-    if (initials != null && initials!.isNotEmpty) return initials!;
-    if (name.isNotEmpty) {
-      return name
-          .trim()
-          .split(' ')
-          .map((w) => w.isNotEmpty ? w[0] : '')
-          .take(2)
-          .join()
-          .toUpperCase();
-    }
-    return 'UN';
+  @override
+  State<PublicProfileScreen> createState() => _PublicProfileScreenState();
+}
+
+class _PublicProfileScreenState extends State<PublicProfileScreen> {
+  late final PublicProfileRepository _repo;
+  final ScrollController _scrollController = ScrollController();
+  int _revision = 0;
+  String get name => _repo.profile?.name ?? widget.name;
+  String get username =>
+      _repo.profile?.displayUsername ??
+      '@${widget.username.replaceFirst(RegExp(r'^@'), '')}';
+  String? get avatarUrl =>
+      _repo.profile == null ? widget.avatarUrl : _repo.profile!.avatarUrl;
+  String? get initials => _repo.profile?.initials ?? widget.initials;
+  String? get jurusan => _repo.profile?.jurusan;
+  String? get fakultas => _repo.profile?.fakultas;
+  String get bio => _repo.profile?.bio ?? '';
+  Color? get avatarBgColor =>
+      _repo.profile?.avatarBgColor ?? widget.avatarBgColor;
+  Color? get avatarFgColor =>
+      _repo.profile?.avatarFgColor ?? widget.avatarFgColor;
+  String get _displayInitials =>
+      initials?.isNotEmpty == true ? initials! : 'UN';
+
+  @override
+  void initState() {
+    super.initState();
+    _repo = PublicProfileRepository(username: widget.username);
+    _revision = ReportRepository.instance.contentRevision;
+    ReportRepository.instance.addListener(_onContentChanged);
+    _scrollController.addListener(_onScroll);
+    _repo.refresh();
   }
 
-  void _handleCopyProfileLink(BuildContext context) {
-    final link = 'https://kilas.app/u/${username.replaceAll('@', '')}';
-    Clipboard.setData(ClipboardData(text: link));
+  void _onContentChanged() {
+    final revision = ReportRepository.instance.contentRevision;
+    if (_revision == revision) return;
+    _revision = revision;
+    _repo.refresh();
+  }
 
-    AppSnackbar.showSuccess(
-      context,
-      'Tautan profil $username berhasil disalin!',
-    );
+  void _onScroll() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter < 300 &&
+        _repo.reportsError == null) {
+      _repo.loadMore();
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
-    final isDark = AppPalette.isDark(context);
-
-    return Scaffold(
-      backgroundColor: AppPalette.canvas(context),
-      body: ListenableBuilder(
-        listenable: ReportRepository.instance,
-        builder: (context, _) {
-          final allReports = ReportRepository.instance.reports;
-
-          // Filter laporan yang dipublikasikan oleh user ini
-          final userReports = allReports.where((r) {
-            final matchUsername = r.authorUsername != null &&
-                r.authorUsername!.toLowerCase() == username.toLowerCase();
-            final matchName =
-                r.authorName.toLowerCase() == name.toLowerCase();
-            return matchUsername || matchName;
-          }).toList();
-
-          // Akumulasi total upvote yang didapatkan
-          final totalUpvotes = userReports.fold<int>(
-            0,
-            (acc, curr) => acc + curr.upvoteCount,
-          );
-
-          return Stack(
-            children: [
-              // ── Scrollable Body Konten ─────────────────────────────
-              ListView(
-                physics: const BouncingScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  topPadding + 64 + 16,
-                  AppSpacing.lg,
-                  40,
-                ),
-                children: [
-                  // 1. Kartu Identitas Publik Utama
-                  _buildProfileHeroCard(context, isDark),
-
-                  const SizedBox(height: 16),
-
-                  // 2. Baris Statistik Kontribusi Publik (FR-17 & FR-B5)
-                  _buildContributionStatsRow(
-                    context,
-                    totalReports: userReports.length,
-                    totalUpvotes: totalUpvotes,
-                    isDark: isDark,
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // 3. Header Bagian Laporan Terbitan
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            'LAPORAN TERBITAN',
-                            style: HomeTextStyles.labelSm.copyWith(
-                              letterSpacing: 0.8,
-                              color: AppPalette.textSecondary(context),
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: HomeColors.primaryContainer.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '${userReports.length}',
-                              style: HomeTextStyles.labelSm.copyWith(
-                                color: isDark
-                                    ? const Color(0xFF60A5FA)
-                                    : HomeColors.primaryContainer,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        'Publik',
-                        style: HomeTextStyles.labelSm.copyWith(
-                          color: AppPalette.textSecondary(context),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // 4. Daftar Laporan Publik atau Empty State
-                  if (userReports.isEmpty)
-                    _buildEmptyReportsState(context, isDark)
-                  else
-                    ...userReports.map((report) => _buildReportItem(context, report, isDark)),
-
-                  const SizedBox(height: 20),
-
-                  // 5. Banner Jaminan Privasi (Klausul PRD)
-                  _buildPrivacyBanner(context, isDark),
-                ],
-              ),
-
-              // ── Header Bar Frosted Glass ───────────────────────────
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                    child: Container(
-                      padding: EdgeInsets.only(top: topPadding),
-                      decoration: BoxDecoration(
-                        color: AppPalette.glassBackground(context),
-                        boxShadow: HomeShadows.headerGlass,
-                        border: Border(
-                          bottom: BorderSide(color: AppPalette.divider(context)),
-                        ),
-                      ),
-                      child: SizedBox(
-                        height: 64,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                          child: Row(
-                            children: [
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.arrow_back_ios_new_rounded,
-                                  size: 20,
-                                ),
-                                color: AppPalette.textPrimary(context),
-                                onPressed: () => Navigator.pop(context),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            'Profil Mahasiswa',
-                                            style: HomeTextStyles.headlineSm.copyWith(
-                                              color: AppPalette.textPrimary(context),
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 16,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    Text(
-                                      username,
-                                      style: HomeTextStyles.labelSm.copyWith(
-                                        color: AppPalette.textSecondary(context),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Salin Tautan Profil',
-                                icon: const Icon(Icons.share_outlined, size: 21),
-                                color: AppPalette.textPrimary(context),
-                                onPressed: () => _handleCopyProfileLink(context),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
+  void dispose() {
+    ReportRepository.instance.removeListener(_onContentChanged);
+    _scrollController.dispose();
+    _repo.dispose();
+    super.dispose();
   }
+
+  void _handleCopyProfileLink(BuildContext context) {
+    final clean = ProfileLink.normalizeUsername(username);
+    if (clean == null) return;
+    Clipboard.setData(ClipboardData(text: ProfileLink.forUsername(clean)));
+    AppSnackbar.showSuccess(context, 'Tautan profil berhasil disalin.');
+  }
+
+  Widget _notice(String message, VoidCallback retry) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 24),
+    child: Column(
+      children: [
+        const Icon(Icons.cloud_off_rounded),
+        const SizedBox(height: 12),
+        Text(message, textAlign: TextAlign.center),
+        TextButton.icon(
+          onPressed: retry,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Coba lagi'),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _repo,
+    builder: (context, _) {
+      final isDark = AppPalette.isDark(context);
+      final profile = _repo.profile;
+      final userReports = _repo.reports;
+      return Scaffold(
+        backgroundColor: AppPalette.canvas(context),
+        appBar: AppBar(
+          title: Text(profile == null ? 'Profil Publik' : username),
+          actions: [
+            if (profile != null)
+              IconButton(
+                tooltip: 'Salin tautan profil',
+                icon: const Icon(Icons.link),
+                onPressed: () => _handleCopyProfileLink(context),
+              ),
+          ],
+        ),
+        body: RefreshIndicator(
+          onRefresh: _repo.refresh,
+          child: ListView(
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            children: [
+              if (_repo.loading) const LinearProgressIndicator(),
+              if (_repo.error != null)
+                _notice(
+                  profile == null
+                      ? _repo.error!
+                      : '${_repo.error!}\nData terakhir masih ditampilkan.',
+                  () => _repo.refresh(),
+                ),
+              if (profile != null) ...[
+                const SizedBox(height: 12),
+                _buildProfileHeroCard(context, isDark),
+                const SizedBox(height: 16),
+                _buildContributionStatsRow(
+                  context,
+                  totalReports: profile.reportCount,
+                  totalUpvotes: profile.totalUpvotes,
+                  isDark: isDark,
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'LAPORAN PUBLIK (${profile.reportCount})',
+                  style: HomeTextStyles.labelMd,
+                ),
+                const SizedBox(height: 12),
+                if (!_repo.loading &&
+                    _repo.reportsError == null &&
+                    userReports.isEmpty)
+                  _buildEmptyReportsState(context, isDark),
+                ...userReports.map(
+                  (report) => _buildReportItem(context, report, isDark),
+                ),
+                if (_repo.loadingMore)
+                  const Center(child: CircularProgressIndicator()),
+                if (_repo.reportsError != null)
+                  _notice(_repo.reportsError!, () {
+                    if (_repo.reportsRefreshFailed) {
+                      _repo.refresh();
+                    } else {
+                      _repo.loadMore();
+                    }
+                  }),
+                if (_repo.hasMore &&
+                    !_repo.loading &&
+                    !_repo.loadingMore &&
+                    _repo.reportsError == null)
+                  TextButton(
+                    onPressed: _repo.loadMore,
+                    child: const Text('Muat laporan berikutnya'),
+                  ),
+                const SizedBox(height: 20),
+                _buildPrivacyBanner(context, isDark),
+              ],
+            ],
+          ),
+        ),
+      );
+    },
+  );
 
   /// Kartu Hero Profil Mahasiswa
   Widget _buildProfileHeroCard(BuildContext context, bool isDark) {
@@ -337,15 +281,15 @@ class PublicProfileScreen extends StatelessWidget {
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: HomeColors.primaryContainer.withValues(alpha: 0.18),
+                      color: HomeColors.primaryContainer.withValues(
+                        alpha: 0.18,
+                      ),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
                   ],
                 ),
-                child: ClipOval(
-                  child: _buildAvatar(context),
-                ),
+                child: ClipOval(child: _buildAvatar(context)),
               ),
               const SizedBox(width: 16),
               // Nama, Username, Jurusan
@@ -372,13 +316,17 @@ class PublicProfileScreen extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        Text(
-                          username,
-                          style: HomeTextStyles.labelMd.copyWith(
-                            color: isDark
-                                ? const Color(0xFF60A5FA)
-                                : HomeColors.primaryContainer,
-                            fontWeight: FontWeight.w700,
+                        Flexible(
+                          child: Text(
+                            username,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: HomeTextStyles.labelMd.copyWith(
+                              color: isDark
+                                  ? const Color(0xFF60A5FA)
+                                  : HomeColors.primaryContainer,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
@@ -456,19 +404,6 @@ class PublicProfileScreen extends StatelessWidget {
             labelFontSize: 11,
           ),
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: StatMetricCard(
-            icon: Icons.verified_user_outlined,
-            iconBg: const Color(0xFFD1FAE5),
-            iconColor: const Color(0xFF059669),
-            value: 'Aktif',
-            label: 'Status Akun',
-            isDark: isDark,
-            valueFontSize: 18,
-            labelFontSize: 11,
-          ),
-        ),
       ],
     );
   }
@@ -495,13 +430,14 @@ class PublicProfileScreen extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: () {
-            Navigator.push(
+          onTap: () async {
+            await Navigator.push(
               context,
               MaterialPageRoute(
                 builder: (context) => ReportDetailScreen(report: item),
               ),
             );
+            if (mounted) _repo.refresh();
           },
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -542,11 +478,11 @@ class PublicProfileScreen extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: isCondition
                                   ? (isDark
-                                      ? const Color(0xFF332205)
-                                      : const Color(0xFFFEF3DC))
+                                        ? const Color(0xFF332205)
+                                        : const Color(0xFFFEF3DC))
                                   : (isDark
-                                      ? const Color(0xFF162544)
-                                      : const Color(0xFFE5EEFF)),
+                                        ? const Color(0xFF162544)
+                                        : const Color(0xFFE5EEFF)),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
@@ -699,7 +635,9 @@ class PublicProfileScreen extends StatelessWidget {
           Icon(
             Icons.shield_outlined,
             size: 18,
-            color: isDark ? const Color(0xFF93C5FD) : HomeColors.primaryContainer,
+            color: isDark
+                ? const Color(0xFF93C5FD)
+                : HomeColors.primaryContainer,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -733,7 +671,8 @@ class PublicProfileScreen extends StatelessWidget {
 
   Widget _buildAvatar(BuildContext context) {
     if (avatarUrl != null && avatarUrl!.isNotEmpty) {
-      if (avatarUrl!.startsWith('http://') || avatarUrl!.startsWith('https://')) {
+      if (avatarUrl!.startsWith('http://') ||
+          avatarUrl!.startsWith('https://')) {
         return Image.network(
           avatarUrl!,
           fit: BoxFit.cover,

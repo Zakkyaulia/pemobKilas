@@ -25,7 +25,7 @@ class CampusUserItem {
     required this.initials,
     this.jurusan,
     this.fakultas,
-    this.bio = 'Mahasiswa aktif Universitas Andalas.',
+    this.bio = '',
     this.avatarBgColor = HomeColors.surfaceVariant,
     this.avatarFgColor = HomeColors.primary,
     this.reportCount = 0,
@@ -36,13 +36,19 @@ class CampusUserItem {
   factory CampusUserItem.fromJson(Map<String, dynamic> json) {
     final name = json['nama'] as String? ?? 'Mahasiswa';
     final rawUsername = json['username'] as String? ?? '';
-    final username = rawUsername.startsWith('@') ? rawUsername : '@$rawUsername';
+    final username = rawUsername
+        .replaceFirst(RegExp(r'^@'), '')
+        .trim()
+        .toLowerCase();
 
     // Buat inisial dari nama
     final parts = name.trim().split(RegExp(r'\s+'));
     final initials = parts.length > 1
-        ? '${parts[0].isNotEmpty ? parts[0][0] : ''}${parts[1].isNotEmpty ? parts[1][0] : ''}'.toUpperCase()
-        : (name.isNotEmpty ? name.substring(0, name.length >= 2 ? 2 : 1).toUpperCase() : 'U');
+        ? '${parts[0].isNotEmpty ? parts[0][0] : ''}${parts[1].isNotEmpty ? parts[1][0] : ''}'
+              .toUpperCase()
+        : (name.isNotEmpty
+              ? name.substring(0, name.length >= 2 ? 2 : 1).toUpperCase()
+              : 'U');
 
     // Palet warna avatar pastel otomatis berdasarkan hash username
     final hash = username.hashCode.abs();
@@ -65,13 +71,15 @@ class CampusUserItem {
       initials: initials,
       jurusan: json['jurusan'] as String?,
       fakultas: json['fakultas'] as String?,
-      bio: json['bio'] as String? ?? 'Mahasiswa aktif Universitas Andalas.',
+      bio: json['bio'] as String? ?? '',
       avatarBgColor: selectedColor.$1,
       avatarFgColor: selectedColor.$2,
       reportCount: (json['report_count'] as num?)?.toInt() ?? 0,
       totalUpvotes: (json['total_upvotes'] as num?)?.toInt() ?? 0,
     );
   }
+
+  String get displayUsername => '@$username';
 
   CampusUserItem copyWithStats({
     required int reportCount,

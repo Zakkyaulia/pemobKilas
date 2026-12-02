@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../../../utils/time_utils.dart';
+import '../../../theme/home_colors.dart';
 
 /// Type of card in the home feed.
 enum CardType {
@@ -56,6 +58,7 @@ class ReportModel {
     required this.cardType,
     // ── Author ──────────────────────────────────────────────
     required this.authorName,
+    this.userId,
     this.authorUsername,
     this.authorInitials,
     this.authorIcon,
@@ -101,6 +104,7 @@ class ReportModel {
 
   // Author
   final String authorName;
+  final String? userId;
   final String? authorUsername;
   final String? authorInitials;
   final IconData? authorIcon;
@@ -129,6 +133,7 @@ class ReportModel {
   // Content — report variant
   final String? title;
   final String? description;
+
   /// Media sampul (media pertama). Dipakai thumbnail di seluruh aplikasi.
   final String? imageUrl;
 
@@ -174,6 +179,7 @@ class ReportModel {
     String? id,
     CardType? cardType,
     String? authorName,
+    String? userId,
     String? authorUsername,
     String? authorInitials,
     IconData? authorIcon,
@@ -212,6 +218,7 @@ class ReportModel {
       id: id ?? this.id,
       cardType: cardType ?? this.cardType,
       authorName: authorName ?? this.authorName,
+      userId: userId ?? this.userId,
       authorUsername: authorUsername ?? this.authorUsername,
       authorInitials: authorInitials ?? this.authorInitials,
       authorIcon: authorIcon ?? this.authorIcon,
@@ -235,7 +242,8 @@ class ReportModel {
       title: title ?? this.title,
       description: description ?? this.description,
       // Mengganti daftar media otomatis memperbarui sampulnya.
-      imageUrl: imageUrl ??
+      imageUrl:
+          imageUrl ??
           (mediaUrls != null
               ? (mediaUrls.isNotEmpty ? mediaUrls.first : null)
               : this.imageUrl),
@@ -308,11 +316,26 @@ class ReportModel {
 
   /// Membuat [ReportModel] dari Map/SQLite/JSON.
   factory ReportModel.fromMap(Map<String, dynamic> map) {
-    final cTypeStr = (map['card_type'] ?? map['cardType'] ?? 'report').toString();
-    final cardType = cTypeStr == 'official' ? CardType.official : CardType.report;
+    final cTypeStr = (map['card_type'] ?? map['cardType'] ?? 'report')
+        .toString();
+    final cardType = cTypeStr == 'official'
+        ? CardType.official
+        : CardType.report;
 
-    final bVariantStr = (map['badge_variant'] ?? map['badgeVariant'] ?? 'dot').toString();
-    final badgeVariant = bVariantStr == 'icon' ? BadgeVariant.icon : BadgeVariant.dot;
+    // Tampilan badge diturunkan dari kategori (server mengirim `category`
+    // = kondisi_kampus / informasi_penting), sama dengan saat membuat laporan.
+    final rawCategory = (map['category'] ?? '').toString();
+    final badgeLabel = rawCategory == 'informasi_penting'
+        ? ReportCategories.informasiPenting
+        : rawCategory == 'kondisi_kampus'
+        ? ReportCategories.kondisiKampus
+        : ReportCategories.normalize(
+            (map['badge_label'] ??
+                    map['badgeLabel'] ??
+                    ReportCategories.kondisiKampus)
+                .toString(),
+          );
+    final isCondition = !ReportCategories.isImportantInfo(badgeLabel);
 
     DateTime? parseDate(dynamic val) {
       if (val == null) return null;
@@ -325,14 +348,18 @@ class ReportModel {
     final mediaFromMap = <String>[
       if (rawMedia is List)
         for (final m in rawMedia)
-          if (m is Map && m['url'] != null) m['url'].toString()
-          else if (m is String) m,
+          if (m is Map && m['url'] != null)
+            m['url'].toString()
+          else if (m is String)
+            m,
     ];
 
     return ReportModel(
       id: (map['id'] ?? '').toString(),
+      userId: map['user_id'] as String?,
       cardType: cardType,
-      authorName: (map['author_name'] ?? map['authorName'] ?? 'Warga Kampus').toString(),
+      authorName: (map['author_name'] ?? map['authorName'] ?? 'Warga Kampus')
+          .toString(),
       authorUsername: map['author_username'] ?? map['authorUsername'],
       authorInitials: map['author_initials'] ?? map['authorInitials'],
       authorAvatarUrl: map['author_avatar_url'] ?? map['authorAvatarUrl'],
@@ -346,11 +373,16 @@ class ReportModel {
       timestamp: map['timestamp'],
       createdAt: parseDate(map['created_at'] ?? map['createdAt']),
       editedAt: parseDate(map['edited_at'] ?? map['editedAt']),
-      badgeLabel: ReportCategories.normalize(
-          (map['badge_label'] ?? map['badgeLabel'] ?? 'Fasilitas').toString()),
-      badgeVariant: badgeVariant,
-      badgeBgColor: const Color(0xFFECFDF5),
-      badgeTextColor: const Color(0xFF059669),
+      badgeLabel: badgeLabel,
+      badgeVariant: isCondition ? BadgeVariant.dot : BadgeVariant.icon,
+      badgeDotColor: isCondition ? HomeColors.statusCondition : null,
+      badgeIcon: isCondition ? null : Icons.campaign,
+      badgeBgColor: isCondition
+          ? HomeColors.tertiaryFixed
+          : HomeColors.surfaceContainerHigh,
+      badgeTextColor: isCondition
+          ? HomeColors.onTertiaryFixedVariant
+          : HomeColors.primary,
       title: map['title'],
       description: map['description'],
       imageUrl: mediaFromMap.isNotEmpty
@@ -358,17 +390,22 @@ class ReportModel {
           : (map['image_url'] ?? map['imageUrl']),
       mediaUrls: mediaFromMap,
       contentTitle: map['content_title'] ?? map['contentTitle'],
-      contentDescription: map['content_description'] ?? map['contentDescription'],
+      contentDescription:
+          map['content_description'] ?? map['contentDescription'],
       upvoteCount: (map['upvote_count'] ?? map['upvoteCount'] ?? 0) is int
           ? (map['upvote_count'] ?? map['upvoteCount'] ?? 0) as int
-          : int.tryParse((map['upvote_count'] ?? map['upvoteCount'] ?? 0).toString()) ?? 0,
+          : int.tryParse(
+                  (map['upvote_count'] ?? map['upvoteCount'] ?? 0).toString(),
+                ) ??
+                0,
       isUpvoted: map['is_upvoted'] ?? map['isUpvoted'] ?? false,
       isBookmarked: map['is_bookmarked'] ?? map['isBookmarked'] ?? false,
     );
   }
 
   /// Membuat [ReportModel] dari format JSON (alias untuk [fromMap]).
-  factory ReportModel.fromJson(Map<String, dynamic> json) => ReportModel.fromMap(json);
+  factory ReportModel.fromJson(Map<String, dynamic> json) =>
+      ReportModel.fromMap(json);
 
   /// Mengonversi [ReportModel] menjadi format Map (untuk SQLite atau manipulasi objek).
   Map<String, dynamic> toMap() {
@@ -376,6 +413,7 @@ class ReportModel {
       'id': id,
       'card_type': cardType.name,
       'author_name': authorName,
+      'user_id': userId,
       'author_username': authorUsername,
       'author_initials': authorInitials,
       'author_avatar_url': authorAvatarUrl,
@@ -402,4 +440,3 @@ class ReportModel {
   /// Mengonversi [ReportModel] menjadi format Map/JSON untuk dikirim ke API backend (alias [toMap]).
   Map<String, dynamic> toJson() => toMap();
 }
-

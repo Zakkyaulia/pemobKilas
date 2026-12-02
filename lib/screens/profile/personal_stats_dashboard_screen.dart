@@ -45,8 +45,55 @@ class PersonalStatsDashboardScreen extends StatefulWidget {
 class _PersonalStatsDashboardScreenState
     extends State<PersonalStatsDashboardScreen> {
   StatsPeriod _selectedPeriod = StatsPeriod.semuaWaktu;
+  int _revision = 0;
 
-  /// Logika periode kalender (Pendekatan 1: agregasi harian terpusat):
+  String _periodKey(StatsPeriod period) {
+    switch (period) {
+      case StatsPeriod.mingguIni:
+        return 'minggu';
+      case StatsPeriod.bulanIni:
+        return 'bulan';
+      case StatsPeriod.semuaWaktu:
+        return 'semua';
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _revision = ReportRepository.instance.contentRevision;
+    ReportRepository.instance.addListener(_onContentChanged);
+    _refreshStats();
+  }
+
+  @override
+  void dispose() {
+    ReportRepository.instance.removeListener(_onContentChanged);
+    super.dispose();
+  }
+
+  void _onContentChanged() {
+    final rev = ReportRepository.instance.contentRevision;
+    if (_revision == rev) return;
+    _revision = rev;
+    _refreshStats();
+  }
+
+  Future<void> _refreshStats() async {
+    await UserProfileRepository.instance.fetchMyStats(
+      period: _periodKey(_selectedPeriod),
+    );
+  }
+
+  void _selectPeriod(StatsPeriod period) {
+    if (_selectedPeriod == period) return;
+    setState(() => _selectedPeriod = period);
+    UserProfileRepository.instance.fetchMyStats(
+      period: _periodKey(period),
+    );
+  }
+
+  /// Logika periode kalender fallback (jika data backend belum termuat):
   /// - Minggu Ini: minggu kalender berjalan (Senin s/d Minggu).
   /// - Bulan Ini: bulan kalender berjalan (tanggal 1 s/d akhir bulan).
   /// - Semua Waktu: seluruh riwayat.
@@ -81,119 +128,162 @@ class _PersonalStatsDashboardScreenState
           ReportRepository.instance,
         ]),
         builder: (context, _) {
-          final profile = UserProfileRepository.instance.profile;
-          final allReports = ReportRepository.instance.reports;
+          final repo = UserProfileRepository.instance;
+          final profile = repo.profile;
+          final backendStats = repo.statsForPeriod(_periodKey(_selectedPeriod));
+          final cleanMyUsername =
+              profile.username.replaceAll('@', '').trim().toLowerCase();
 
-          // Filter semua laporan milik user saat ini
-          final myAllReports = allReports.where((r) {
-            final matchUsername = r.authorUsername != null &&
-                r.authorUsername!.toLowerCase() ==
-                    profile.username.toLowerCase();
-            final matchName =
-                r.authorName.toLowerCase() == profile.nama.toLowerCase();
-            return matchUsername || matchName;
-          }).toList();
+          final int allTimeReportsCount;
+          final int totalReports;
+          final int totalUpvotes;
+          final int reportsThisMonth;
+          final int conditionReports;
+          final int infoReports;
+          final ReportModel? mostUpvotedReport;
+          final _ChartSeries series;
 
-          // Filter laporan berdasarkan periode yang dipilih
-          final now = DateTime.now();
-          final filteredReports = myAllReports
-              .where((r) => _isInPeriod(r, _selectedPeriod, now))
-              .toList();
+          if (backendStats != null) {
+            allTimeReportsCount = backendStats.allTimeReports;
+            totalReports = backendStats.totalReports;
+            totalUpvotes = backendStats.totalUpvotesReceived;
+            reportsThisMonth = backendStats.reportsThisMonth;
+            conditionReports = backendStats.kondisiKampusCount;
+            infoReports = backendStats.informasiPentingCount;
+            mostUpvotedReport = backendStats.topReport;
+            series = _ChartSeries(
+              unit: backendStats.trendUnit,
+              labels: backendStats.trendLabels,
+              values: backendStats.trendValues,
+            );
+          } else {
+            final sourceReports = repo.hasLoadedStats
+                ? repo.myReports
+                : ReportRepository.instance.reports.where((r) {
+                    if (profile.userId.isNotEmpty &&
+                        r.userId != null &&
+                        r.userId == profile.userId) {
+                      return true;
+                    }
+                    final authorUname = (r.authorUsername ?? '')
+                        .replaceAll('@', '')
+                        .trim()
+                        .toLowerCase();
+                    return cleanMyUsername.isNotEmpty &&
+                        authorUname == cleanMyUsername;
+                  }).toList();
 
-          // Metrik-metrik terhitung
-          final totalReports = filteredReports.length;
-          final totalUpvotes = filteredReports.fold<int>(
-            0,
-            (acc, curr) => acc + curr.upvoteCount,
-          );
-          final reportsThisMonth = myAllReports
-              .where((r) => _isInPeriod(r, StatsPeriod.bulanIni, now))
-              .length;
+            final now = DateTime.now();
+            final filteredReports = sourceReports
+                .where((r) => _isInPeriod(r, _selectedPeriod, now))
+                .toList();
 
-          // Laporan terpopuler milik sendiri
-          ReportModel? mostUpvotedReport;
-          if (filteredReports.isNotEmpty) {
-            final sortedByUpvotes = List<ReportModel>.from(filteredReports)
-              ..sort((a, b) => b.upvoteCount.compareTo(a.upvoteCount));
-            mostUpvotedReport = sortedByUpvotes.first;
+            allTimeReportsCount = sourceReports.length;
+            totalReports = filteredReports.length;
+            totalUpvotes = filteredReports.fold<int>(
+              0,
+              (acc, curr) => acc + curr.upvoteCount,
+            );
+            reportsThisMonth = sourceReports
+                .where((r) => _isInPeriod(r, StatsPeriod.bulanIni, now))
+                .length;
+
+            ReportModel? top;
+            if (filteredReports.isNotEmpty) {
+              final sortedByUpvotes = List<ReportModel>.from(filteredReports)
+                ..sort((a, b) => b.upvoteCount.compareTo(a.upvoteCount));
+              top = sortedByUpvotes.first;
+            }
+            mostUpvotedReport = top;
+
+            conditionReports = filteredReports
+                .where((r) => r.badgeLabel == 'Kondisi Kampus')
+                .length;
+            infoReports = filteredReports
+                .where((r) => ReportCategories.isImportantInfo(r.badgeLabel))
+                .length;
+
+            series = _buildChartSeries(
+              period: _selectedPeriod,
+              filteredReports: filteredReports,
+              now: now,
+            );
           }
-
-          // Rasio kategori
-          final conditionReports = filteredReports
-              .where((r) => r.badgeLabel == 'Kondisi Kampus')
-              .length;
-          final infoReports = filteredReports
-              .where((r) => ReportCategories.isImportantInfo(r.badgeLabel))
-              .length;
-
-          // Seri grafik upvote (granularitas mengikuti filter)
-          final series = _buildChartSeries(
-            period: _selectedPeriod,
-            filteredReports: filteredReports,
-            now: now,
-          );
 
           return Stack(
             children: [
               // ── Scrollable Body Konten ─────────────────────────────
               Positioned.fill(
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    topPadding + 64 + 16,
-                    AppSpacing.lg,
-                    32,
+                child: RefreshIndicator(
+                  edgeOffset: topPadding + 64,
+                  onRefresh: _refreshStats,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      topPadding + 64 + 16,
+                      AppSpacing.lg,
+                      32,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (repo.isLoadingStats)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: LinearProgressIndicator(minHeight: 2),
+                          ),
+                        if (!repo.isLoadingStats && allTimeReportsCount == 0)
+                          _buildNewUserEmptyState(context, isDark)
+                        else ...[
+                          // 1. Selector Periode Waktu
+                          _buildPeriodSelector(context, isDark),
+
+                          const SizedBox(height: 12),
+
+                          // 2. Kartu Metrik Utama
+                          _buildPrimaryMetrics(
+                            context: context,
+                            isDark: isDark,
+                            totalReports: totalReports,
+                            totalUpvotes: totalUpvotes,
+                            reportsThisMonth: reportsThisMonth,
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          // 3. Grafik Upvote Diterima
+                          _buildUpvoteChartCard(
+                            context: context,
+                            isDark: isDark,
+                            series: series,
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          // 4. Distribusi Kategori (ringkas)
+                          _buildCategoryRatioSection(
+                            context: context,
+                            isDark: isDark,
+                            conditionCount: conditionReports,
+                            infoCount: infoReports,
+                            total: totalReports,
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          // 5. Laporan Terpopuler Saya
+                          _buildMostUpvotedReportCard(
+                            context: context,
+                            isDark: isDark,
+                            topReport: mostUpvotedReport,
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                  child: myAllReports.isEmpty
-                      ? _buildNewUserEmptyState(context, isDark)
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // 1. Selector Periode Waktu
-                            _buildPeriodSelector(context, isDark),
-
-                            const SizedBox(height: 12),
-
-                            // 2. Kartu Metrik Utama
-                            _buildPrimaryMetrics(
-                              context: context,
-                              isDark: isDark,
-                              totalReports: totalReports,
-                              totalUpvotes: totalUpvotes,
-                              reportsThisMonth: reportsThisMonth,
-                            ),
-
-                            const SizedBox(height: 12),
-
-                            // 3. Grafik Upvote Diterima
-                            _buildUpvoteChartCard(
-                              context: context,
-                              isDark: isDark,
-                              series: series,
-                            ),
-
-                            const SizedBox(height: 12),
-
-                            // 4. Distribusi Kategori (ringkas)
-                            _buildCategoryRatioSection(
-                              context: context,
-                              isDark: isDark,
-                              conditionCount: conditionReports,
-                              infoCount: infoReports,
-                              total: totalReports,
-                            ),
-
-                            const SizedBox(height: 16),
-
-                            // 5. Laporan Terpopuler Saya
-                            _buildMostUpvotedReportCard(
-                              context: context,
-                              isDark: isDark,
-                              topReport: mostUpvotedReport,
-                            ),
-                          ],
-                        ),
                 ),
               ),
 
@@ -511,7 +601,7 @@ class _PersonalStatsDashboardScreenState
         selected: isSelected,
         label: 'Filter periode $label',
         child: GestureDetector(
-          onTap: () => setState(() => _selectedPeriod = period),
+          onTap: () => _selectPeriod(period),
           behavior: HitTestBehavior.opaque,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
@@ -946,12 +1036,13 @@ class _PersonalStatsDashboardScreenState
             label:
                 'Laporan terpopuler: ${topReport.title ?? 'Laporan Tanpa Judul'}, ${topReport.upvoteCount} upvote. Ketuk untuk membuka detail.',
             child: GestureDetector(
-              onTap: () {
-                Navigator.of(context).push(
+              onTap: () async {
+                await Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => ReportDetailScreen(report: topReport),
                   ),
                 );
+                if (mounted) _refreshStats();
               },
               behavior: HitTestBehavior.opaque,
               child: Container(

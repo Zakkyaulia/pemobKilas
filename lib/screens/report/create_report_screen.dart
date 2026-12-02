@@ -13,9 +13,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/home_colors.dart';
 import '../../widgets/home/video_player_box.dart';
 import '../../widgets/map/campus_boundary.dart';
-import '../../widgets/map/dummy_map_data.dart';
 import '../home/data/report_repository.dart';
-import '../home/models/report_model.dart';
 import '../profile/data/user_profile_repository.dart';
 import 'package:latlong2/latlong.dart';
 import 'data/draft_repository.dart';
@@ -1101,9 +1099,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       ),
     );
 
-    ReportModel? newReport;
     try {
-      newReport = await ReportRepository.instance.submitNewReport(
+      await ReportRepository.instance.submitNewReport(
         title: title,
         description: description,
         category: _selectedCategory,
@@ -1127,19 +1124,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     if (widget.initialDraft != null) {
       DraftRepository.instance.deleteDraft(widget.initialDraft!.id);
     }
-
-    // Rekam dan pasang juga pin koordinat nyata ke peta laporan (Map Screen)
-    final reportLat = _latitude ?? -0.9142;
-    final reportLng = _longitude ?? 100.4608;
-    DummyMapData.basicReports.insert(
-      0,
-      ReportGeoData(
-        id: newReport.id,
-        title: title,
-        category: newReport.badgeLabel,
-        position: LatLng(reportLat, reportLng),
-      ),
-    );
 
     showDialog(
       context: context,

@@ -4,7 +4,72 @@ import 'package:http/http.dart' as http;
 
 import '../../../config/app_config.dart';
 import '../../../services/auth_session_service.dart';
+import '../../home/models/report_model.dart';
 import '../models/user_profile_model.dart';
+
+/// Model data statistik kontribusi pribadi dari endpoint `GET /api/users/me/stats` (FR-17 & FR-B6).
+class PersonalStatsData {
+  final String period;
+  final int allTimeReports;
+  final int allTimeUpvotes;
+  final int totalReports;
+  final int reportsThisMonth;
+  final int totalUpvotesReceived;
+  final int kondisiKampusCount;
+  final int informasiPentingCount;
+  final String trendUnit;
+  final List<String> trendLabels;
+  final List<int> trendValues;
+  final ReportModel? topReport;
+
+  const PersonalStatsData({
+    required this.period,
+    required this.allTimeReports,
+    required this.allTimeUpvotes,
+    required this.totalReports,
+    required this.reportsThisMonth,
+    required this.totalUpvotesReceived,
+    required this.kondisiKampusCount,
+    required this.informasiPentingCount,
+    required this.trendUnit,
+    required this.trendLabels,
+    required this.trendValues,
+    this.topReport,
+  });
+
+  factory PersonalStatsData.fromMap(Map<String, dynamic> map) {
+    final byCategory = map['by_category'] is Map<String, dynamic>
+        ? map['by_category'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final trend = map['trend'] is Map<String, dynamic>
+        ? map['trend'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final rawLabels = trend['labels'] is List ? trend['labels'] as List : const [];
+    final rawValues = trend['values'] is List ? trend['values'] as List : const [];
+    final rawTopReport = map['top_report'];
+
+    return PersonalStatsData(
+      period: map['period'] as String? ?? 'semua',
+      allTimeReports: (map['all_time_reports'] as num?)?.toInt() ??
+          (map['total_reports'] as num?)?.toInt() ??
+          0,
+      allTimeUpvotes: (map['all_time_upvotes'] as num?)?.toInt() ??
+          (map['total_upvotes_received'] as num?)?.toInt() ??
+          0,
+      totalReports: (map['total_reports'] as num?)?.toInt() ?? 0,
+      reportsThisMonth: (map['reports_this_month'] as num?)?.toInt() ?? 0,
+      totalUpvotesReceived: (map['total_upvotes_received'] as num?)?.toInt() ?? 0,
+      kondisiKampusCount: (byCategory['kondisi_kampus'] as num?)?.toInt() ?? 0,
+      informasiPentingCount: (byCategory['informasi_penting'] as num?)?.toInt() ?? 0,
+      trendUnit: trend['unit'] as String? ?? 'Bulan',
+      trendLabels: rawLabels.map((e) => e.toString()).toList(),
+      trendValues: rawValues.map((e) => (e as num?)?.toInt() ?? 0).toList(),
+      topReport: rawTopReport is Map<String, dynamic>
+          ? ReportModel.fromMap(rawTopReport)
+          : null,
+    );
+  }
+}
 
 /// Singleton repository untuk mengelola state profil pengguna dan log aktivitas pribadi.
 class UserProfileRepository extends ChangeNotifier {
@@ -73,14 +138,44 @@ class UserProfileRepository extends ChangeNotifier {
 
   late UserProfileModel _profile;
   late List<ActivityLogItem> _activities;
+  List<ReportModel> _myReports = [];
+  final Map<String, PersonalStatsData> _statsByPeriod = {};
+  int _totalReportsCount = 0;
+  int _totalUpvotesCount = 0;
+  int _reportsThisMonthCount = 0;
+  bool _hasLoadedStats = false;
+  bool _isLoadingStats = false;
+  String? _statsError;
 
   UserProfileModel get profile => _profile;
   UserProfileModel get currentUser => _profile;
   List<ActivityLogItem> get activities => List.unmodifiable(_activities);
+  List<ReportModel> get myReports => List.unmodifiable(_myReports);
+  int get totalReportsCount => _totalReportsCount;
+  int get totalUpvotesCount => _totalUpvotesCount;
+  int get reportsThisMonthCount => _reportsThisMonthCount;
+  bool get hasLoadedStats => _hasLoadedStats;
+  bool get isLoadingStats => _isLoadingStats;
+  String? get statsError => _statsError;
+
+  PersonalStatsData? statsForPeriod(String period) => _statsByPeriod[period];
 
   /// Mengatur data profil pengguna (misalnya setelah login / register).
   void setProfile(UserProfileModel model) {
+    final userChanged = _profile.userId != model.userId;
     _profile = model;
+    if (userChanged) {
+      _myReports = [];
+      _statsByPeriod.clear();
+      _totalReportsCount = 0;
+      _totalUpvotesCount = 0;
+      _reportsThisMonthCount = 0;
+      _hasLoadedStats = false;
+      _statsError = null;
+    }
+    if (model.userId.isNotEmpty) {
+      fetchMyStats();
+    }
     notifyListeners();
   }
 
@@ -92,6 +187,65 @@ class UserProfileRepository extends ChangeNotifier {
       notifyListeners();
     }
     await fetchProfileFromBackend();
+    await fetchMyStats();
+  }
+
+  /// Memuat statistik kontribusi pribadi dan daftar laporan terbitan pengguna
+  /// langsung dari backend `GET /api/users/me/stats?period=` (FR-17 & FR-B6).
+  Future<PersonalStatsData?> fetchMyStats({String period = 'semua'}) async {
+    final token = await AuthSessionService.getToken();
+    if (token == null || token.isEmpty) return null;
+
+    _isLoadingStats = true;
+    _statsError = null;
+    notifyListeners();
+
+    try {
+      final uri = Uri.parse('${AppConfig.baseUrl}/api/users/me/stats')
+          .replace(queryParameters: {'period': period});
+      final response = await http.get(
+        uri,
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      ).timeout(AppConfig.requestTimeout);
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = body['data'];
+        if (data is Map<String, dynamic>) {
+          final stats = PersonalStatsData.fromMap(data);
+          _statsByPeriod[period] = stats;
+          _totalReportsCount = stats.allTimeReports;
+          _totalUpvotesCount = stats.allTimeUpvotes;
+          _reportsThisMonthCount = stats.reportsThisMonth;
+          _hasLoadedStats = true;
+
+          final rawReports = data['reports'];
+          if (rawReports is List) {
+            _myReports = rawReports
+                .whereType<Map<String, dynamic>>()
+                .map(ReportModel.fromMap)
+                .toList();
+          }
+
+          _isLoadingStats = false;
+          notifyListeners();
+          return stats;
+        }
+      }
+
+      _isLoadingStats = false;
+      _statsError = 'Gagal memuat statistik kontribusi.';
+      notifyListeners();
+      return _statsByPeriod[period];
+    } catch (_) {
+      _isLoadingStats = false;
+      _statsError = 'Tidak dapat terhubung ke server.';
+      notifyListeners();
+      return _statsByPeriod[period];
+    }
   }
 
   /// Memuat profil pengguna saat ini dari backend /api/auth/me jika ada token aktif.
@@ -116,7 +270,18 @@ class UserProfileRepository extends ChangeNotifier {
           final userJson = data['user'] is Map<String, dynamic>
               ? data['user'] as Map<String, dynamic>
               : data;
-          _profile = UserProfileModel.fromMap(userJson);
+          final nextProfile = UserProfileModel.fromMap(userJson);
+          final userChanged = _profile.userId != nextProfile.userId;
+          _profile = nextProfile;
+          if (userChanged) {
+            _myReports = [];
+            _statsByPeriod.clear();
+            _totalReportsCount = 0;
+            _totalUpvotesCount = 0;
+            _reportsThisMonthCount = 0;
+            _hasLoadedStats = false;
+            _statsError = null;
+          }
           await AuthSessionService.saveSession(
             identifier: _profile.email,
             userData: userJson,
