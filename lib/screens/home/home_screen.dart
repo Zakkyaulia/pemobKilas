@@ -1,6 +1,8 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../main.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/home_colors.dart';
@@ -394,6 +396,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: AppPalette.surface(context),
                   child: Column(
                     children: [
+                      const _RegistrationCard(),
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: AppPalette.divider(context),
+                      ),
                       for (int i = 0; i < _repo.length; i++) ...[
                         if (i > 0)
                           Divider(
@@ -517,6 +525,94 @@ class _FeedItem extends StatelessWidget {
       metaText: report.locationDisplay,
       badge: badge,
       onAuthorTap: onAuthorTap,
+    );
+  }
+}
+
+/// Menampilkan status izin notifikasi dan Firebase Installation ID (FID) perangkat.
+/// Nilai FID dipakai untuk mengirim notifikasi uji dari Firebase Console.
+class _RegistrationCard extends StatelessWidget {
+  const _RegistrationCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      color: AppPalette.surface(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Status perangkat',
+            style: HomeTextStyles.labelLg.copyWith(
+              fontWeight: FontWeight.w700,
+              color: AppPalette.textPrimary(context),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ValueListenableBuilder<AuthorizationStatus?>(
+            valueListenable: notificationService.authorizationStatus,
+            builder: (context, status, _) {
+              return Text(
+                'Izin notifikasi: ${status ?? "belum diketahui"}',
+                style: HomeTextStyles.bodySm.copyWith(
+                  color: AppPalette.textSecondary(context),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          ValueListenableBuilder<String?>(
+            valueListenable: notificationService.installationId,
+            builder: (context, id, _) {
+              if (id == null) {
+                return Row(
+                  children: [
+                    const SizedBox(
+                      height: 16,
+                      width: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      'Mendaftarkan perangkat ke FCM...',
+                      style: HomeTextStyles.bodySm.copyWith(
+                        color: AppPalette.textSecondary(context),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SelectableText(
+                    id,
+                    style: HomeTextStyles.bodySm.copyWith(
+                      color: AppPalette.textPrimary(context),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: id));
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Installation ID berhasil disalin'),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.copy, size: 18),
+                    label: const Text('Salin Installation ID'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }
