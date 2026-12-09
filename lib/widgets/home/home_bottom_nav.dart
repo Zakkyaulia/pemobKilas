@@ -121,13 +121,16 @@ class HomeBottomNav extends StatelessWidget {
                           ListenableBuilder(
                             listenable: NotificationRepository.instance,
                             builder: (context, _) {
+                              final unreadCount =
+                                  NotificationRepository.instance.unreadCount;
                               return _NavItem(
                                 icon: currentIndex == 3
                                     ? Icons.notifications_rounded
                                     : Icons.notifications_none,
                                 label: 'Notifikasi',
                                 isActive: currentIndex == 3,
-                                showBadge: NotificationRepository.instance.hasUnread,
+                                showBadge: unreadCount > 0,
+                                badgeCount: unreadCount,
                                 onTap: () => onTap?.call(3),
                               );
                             },
@@ -169,6 +172,7 @@ class _NavItem extends StatelessWidget {
     required this.label,
     this.isActive = false,
     this.showBadge = false,
+    this.badgeCount = 0,
     this.onTap,
   });
 
@@ -176,6 +180,7 @@ class _NavItem extends StatelessWidget {
   final String label;
   final bool isActive;
   final bool showBadge;
+  final int badgeCount;
   final VoidCallback? onTap;
 
   @override
@@ -194,7 +199,11 @@ class _NavItem extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (showBadge)
-              _BadgedIcon(icon: icon, iconColor: iconColor)
+              _BadgedIcon(
+                icon: icon,
+                iconColor: iconColor,
+                count: badgeCount,
+              )
             else
               Icon(icon, size: _kNavIconSize, color: iconColor),
             const SizedBox(height: _kLabelTopMargin),
@@ -212,15 +221,21 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// Notification icon with a red dot badge centered above the label.
+/// Notification icon with a numeric unread badge.
 class _BadgedIcon extends StatelessWidget {
-  const _BadgedIcon({required this.icon, required this.iconColor});
+  const _BadgedIcon({
+    required this.icon,
+    required this.iconColor,
+    required this.count,
+  });
 
   final IconData icon;
   final Color iconColor;
+  final int count;
 
   @override
   Widget build(BuildContext context) {
+    final label = count > 99 ? '99+' : '$count';
     return SizedBox(
       width: _kNavIconSize,
       height: _kNavIconSize,
@@ -229,22 +244,50 @@ class _BadgedIcon extends StatelessWidget {
         alignment: Alignment.center,
         children: [
           Icon(icon, size: _kNavIconSize, color: iconColor),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: Container(
-              width: _kDotSize,
-              height: _kDotSize,
-              decoration: BoxDecoration(
-                color: HomeColors.statusFacility,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: HomeColors.surfacePure,
-                  width: _kDotRingWidth,
+          if (count > 0)
+            Positioned(
+              top: -4,
+              right: -7,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                decoration: BoxDecoration(
+                  color: HomeColors.statusFacility,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: HomeColors.surfacePure,
+                    width: _kDotRingWidth,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    height: 1.0,
+                  ),
+                ),
+              ),
+            )
+          else
+            Positioned(
+              top: 0,
+              right: 0,
+              child: Container(
+                width: _kDotSize,
+                height: _kDotSize,
+                decoration: BoxDecoration(
+                  color: HomeColors.statusFacility,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: HomeColors.surfacePure,
+                    width: _kDotRingWidth,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

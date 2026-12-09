@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../services/location_service.dart';
+import '../../services/report_api_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
@@ -1109,6 +1110,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         locationName: _resolvedLocationName,
         mediaPaths: _mediaPaths,
       );
+    } on ReportException catch (e) {
+      if (!mounted) return;
+      Navigator.pop(context); // Tutup loading dialog
+      if (e.isNetworkError) {
+        await _offerSaveDraftOnOffline();
+      } else {
+        _showErrorSnackBar(e.message);
+      }
+      return;
     } catch (e) {
       if (mounted) {
         Navigator.pop(context); // Tutup loading dialog
@@ -1120,10 +1130,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     if (!mounted) return;
     Navigator.pop(context); // Tutup loading dialog
 
-    // Jika laporan berasal dari draft, hapus draft dari repository lokal
+    // Jika laporan berasal dari draft, hapus draft + salinan media lokalnya
     if (widget.initialDraft != null) {
-      DraftRepository.instance.deleteDraft(widget.initialDraft!.id);
+      await DraftRepository.instance.completeUploadedDraft(
+        widget.initialDraft!.id,
+      );
     }
+    UserProfileRepository.instance.fetchMyStats();
+    UserProfileRepository.instance.fetchMyActivities();
+    if (!mounted) return;
 
     showDialog(
       context: context,
@@ -1203,6 +1218,88 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         ),
       ),
     );
+  }
+
+  /// Menawarkan simpan ke draft jika upload gagal karena offline/timeout (FR-C2).
+  Future<void> _offerSaveDraftOnOffline() async {
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppPalette.surface(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_kRadiusLg),
+        ),
+        title: Text(
+          'Koneksi Internet Terputus',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: AppPalette.textPrimary(context),
+          ),
+        ),
+        content: Text(
+          'Laporan belum dapat dikirim karena tidak ada koneksi internet. Simpan sebagai draft lokal agar otomatis terunggah saat koneksi kembali pulih?',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13,
+            color: AppPalette.textSecondary(context),
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              'Tetap Edit',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppPalette.textSecondary(context),
+              ),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _kPrimary,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(_kRadiusMd),
+              ),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              'Simpan ke Draft',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (save != true || !mounted) return;
+    await _saveCurrentAsDraft();
+    if (!mounted) return;
+    setState(() {
+      _allowPopWithoutPrompt = true;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Disimpan ke Draft (Menunggu). Akan otomatis diunggah saat online.',
+          style: GoogleFonts.plusJakartaSans(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        backgroundColor: const Color(0xFF0F172A),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    Navigator.of(context).pop();
   }
 
   /// Menampilkan dialog konfirmasi sebelum menyimpan laporan ke Draft lokal.
@@ -1285,7 +1382,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
 
     if (confirmed == true) {
-      _saveCurrentAsDraft();
+      await _saveCurrentAsDraft();
       if (mounted) {
         setState(() {
           _allowPopWithoutPrompt = true;
@@ -1317,11 +1414,14 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     }
   }
 
-  /// Menyimpan status inputan saat ini ke [DraftRepository].
-  void _saveCurrentAsDraft() {
-    final draftId = widget.initialDraft?.id ?? 'draft-${DateTime.now().millisecondsSinceEpoch}';
+  /// Menyimpan status inputan saat ini ke [DraftRepository] (FR-C2 & FR-C3).
+  Future<void> _saveCurrentAsDraft() async {
+    final draftId = widget.initialDraft?.id ??
+        'draft-${DateTime.now().millisecondsSinceEpoch}';
+    final userId = UserProfileRepository.instance.profile.userId;
     final draft = DraftModel(
       id: draftId,
+      userId: userId,
       title: _titleController.text.trim(),
       description: _descriptionController.text.trim(),
       selectedCategory: _selectedCategory,
@@ -1330,10 +1430,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       coordinates: _coordinates,
       latitude: _latitude,
       longitude: _longitude,
+      status: DraftStatus.menunggu,
       createdAt: widget.initialDraft?.createdAt ?? DateTime.now(),
       updatedAt: DateTime.now(),
     );
-    DraftRepository.instance.saveDraft(draft);
+    await DraftRepository.instance.saveDraft(draft);
   }
 
   /// Menampilkan dialog konfirmasi saat tombol Back ditekan dan ada draf/media belum disimpan.
@@ -1451,7 +1552,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       });
       return true; // Keluar tanpa simpan
     } else if (result == 'draft') {
-      _saveCurrentAsDraft();
+      await _saveCurrentAsDraft();
+      if (!mounted) return true;
       setState(() {
         _allowPopWithoutPrompt = true;
       });
@@ -1576,7 +1678,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       ),
       titleSpacing: 0,
       title: Text(
-        'Buat Laporan',
+        widget.initialDraft != null ? 'Edit Draft Laporan' : 'Buat Laporan',
         style: GoogleFonts.plusJakartaSans(
           fontSize: 18,
           fontWeight: FontWeight.w700,

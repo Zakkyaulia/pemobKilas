@@ -1,4 +1,5 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -59,6 +60,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Pesan error saat halaman pertama gagal dimuat (feed masih kosong).
   String? _initialError;
+
+  bool get _showFcmRegistrationCard =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   void initState() {
@@ -468,14 +472,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final report = _repo[index];
     _repo.syncBookmark(report.id, isBookmarked);
 
-    UserProfileRepository.instance.addActivity(
-      actionType: ActivityActionType.bookmark,
-      title: isBookmarked ? 'Menyimpan ke Bookmark' : 'Menghapus Bookmark',
-      description: isBookmarked
-          ? 'Menyimpan laporan "${report.title ?? "Laporan Kampus"}"'
-          : 'Menghapus laporan "${report.title ?? "Laporan Kampus"}" dari koleksi',
-      reportId: report.id,
-    );
+    if (isBookmarked) {
+      UserProfileRepository.instance.addActivity(
+        actionType: ActivityActionType.bookmark,
+        title: 'Anda menyimpan laporan ke bookmark',
+        description: report.title ?? 'Laporan Kampus',
+        reportId: report.id,
+      );
+    }
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -606,30 +610,36 @@ class _HomeScreenState extends State<HomeScreen> {
                 bottom: bottomNavHeight,
               ),
               itemCount:
-                  _repo.length + 2 + (_repo.activeFilter.isActive ? 1 : 0),
+                  _repo.length +
+                  1 +
+                  (_showFcmRegistrationCard ? 1 : 0) +
+                  (_repo.activeFilter.isActive ? 1 : 0),
               itemBuilder: (context, index) {
-                if (index == 0) {
-                  return ColoredBox(
-                    color: AppPalette.surface(context),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const _RegistrationCard(),
-                        Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: AppPalette.divider(context),
-                        ),
-                      ],
-                    ),
-                  );
+                var cursor = index;
+                if (_showFcmRegistrationCard) {
+                  if (cursor == 0) {
+                    return ColoredBox(
+                      color: AppPalette.surface(context),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const _RegistrationCard(),
+                          Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: AppPalette.divider(context),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  cursor -= 1;
                 }
-                final offsetIndex = index - 1;
                 final hasFilterBar = _repo.activeFilter.isActive;
-                if (hasFilterBar && offsetIndex == 0) {
+                if (hasFilterBar && cursor == 0) {
                   return _buildActiveFilterBar(context);
                 }
-                final i = hasFilterBar ? offsetIndex - 1 : offsetIndex;
+                final i = hasFilterBar ? cursor - 1 : cursor;
                 if (i == _repo.length) return _buildFeedFooter(context);
                 final report = _repo[i];
                 return ColoredBox(

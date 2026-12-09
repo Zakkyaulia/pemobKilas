@@ -7,6 +7,7 @@ import 'map/map_screen.dart';
 import 'notification/notification_screen.dart';
 import 'profile/profile_screen.dart';
 import 'report/create_report_screen.dart';
+import 'report/data/draft_sync_service.dart';
 
 /// Wrapper utama (Shell) yang menangani Bottom Navigation dan menjaga state
 /// halaman menggunakan PageView agar bisa diswipe horizontal.
@@ -44,6 +45,8 @@ class _MainScreenState extends State<MainScreen> {
     _pageController = PageController(initialPage: _navToPage(_currentIndex));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       notificationService.consumePendingMessage();
+      notificationService.refreshNow();
+      DraftSyncService.instance.syncPendingDrafts();
     });
   }
 

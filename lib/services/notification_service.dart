@@ -1,36 +1,37 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
+import '../config/app_config.dart';
 import '../routes/app_routes.dart';
 import '../screens/notification/data/notification_repository.dart';
 import '../screens/notification/models/notification_model.dart';
+import 'auth_session_service.dart';
 
-/// Handler untuk pesan yang tiba saat aplikasi berada di background
+/// Handler untuk pesan FCM yang tiba saat aplikasi berada di background
 /// atau sudah ditutup.
-///
-/// Harus berupa fungsi top-level dengan anotasi `@pragma('vm:entry-point')`
-/// agar tetap berjalan pada isolate terpisah termasuk saat mode rilis.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint('Pesan background diterima: ${message.messageId}');
   debugPrint('Data: ${message.data}');
 }
 
-/// Mengatur izin notifikasi, registrasi perangkat (FID), serta penanganan
-/// pesan FCM pada keadaan foreground, background, dan terminated.
-class NotificationService {
+/// Layanan notifikasi hybrid: FCM (pada Android) + REST API polling berkala.
+///
+/// Mengatur izin notifikasi, registrasi perangkat (FID/FCM), penanganan pesan FCM
+/// pada foreground/background/terminated, serta sinkronisasi daftar notifikasi
+/// dengan backend `/api/notifications`.
+class NotificationService with WidgetsBindingObserver {
   NotificationService(this.navigatorKey);
 
-  /// Dipakai untuk berpindah layar dari luar widget, termasuk saat
-  /// aplikasi dibuka dari notifikasi tanpa BuildContext aktif.
   final GlobalKey<NavigatorState> navigatorKey;
 
-  final FirebaseMessaging _messaging = FirebaseMessaging.instance;
-
-  /// Firebase Installation ID perangkat ini (dipakai mengirim notifikasi uji
-  /// dari Firebase Console atau mendaftarkan perangkat ke server).
+  /// Firebase Installation ID perangkat ini (dipakai untuk uji notifikasi
+  /// dari Firebase Console atau registrasi perangkat ke backend).
   final ValueNotifier<String?> installationId = ValueNotifier<String?>(null);
 
   /// Status izin notifikasi yang diberikan pengguna.
@@ -40,27 +41,51 @@ class NotificationService {
   StreamSubscription<String>? _registrationSubscription;
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
   StreamSubscription<RemoteMessage>? _openedAppSubscription;
-
-  /// Menyimpan pesan awal dari [getInitialMessage] jika aplikasi masih
-  /// menampilkan SplashScreen saat baru dibuka dari keadaan terminated.
   RemoteMessage? _pendingInitialMessage;
 
+  Timer? _pollingTimer;
+  bool _initialized = false;
+  bool _hasCompletedInitialSync = false;
+  final Set<String> _seenNotificationIds = <String>{};
+
+  static const Duration _pollInterval = Duration(seconds: 30);
+
+  bool get _supportsFcm =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   Future<void> init() async {
-    await _requestPermission();
-    _listenRegistration();
-    try {
-      await _messaging.register();
-    } catch (error) {
-      debugPrint('Gagal mendaftarkan perangkat ke FCM: $error');
+    if (_initialized) return;
+    _initialized = true;
+    WidgetsBinding.instance.addObserver(this);
+
+    if (_supportsFcm) {
+      await _initFcm();
     }
-    _listenMessages();
-    await _handleInitialMessage();
+
+    _startPolling();
+    await refreshNow(showNewBanner: false);
   }
 
-  /// Meminta izin menampilkan notifikasi (wajib di Android 13+).
-  Future<void> _requestPermission() async {
+  Future<void> _initFcm() async {
     try {
-      final settings = await _messaging.requestPermission();
+      final messaging = FirebaseMessaging.instance;
+      await _requestPermission(messaging);
+      _listenRegistration(messaging);
+      try {
+        await messaging.register();
+      } catch (error) {
+        debugPrint('Gagal mendaftarkan perangkat ke FCM: $error');
+      }
+      _listenMessages();
+      await _handleInitialMessage(messaging);
+    } catch (error) {
+      debugPrint('FCM tidak tersedia pada sesi ini: $error');
+    }
+  }
+
+  Future<void> _requestPermission(FirebaseMessaging messaging) async {
+    try {
+      final settings = await messaging.requestPermission();
       authorizationStatus.value = settings.authorizationStatus;
       debugPrint('Status izin: ${settings.authorizationStatus}');
     } catch (error) {
@@ -68,13 +93,12 @@ class NotificationService {
     }
   }
 
-  /// Berlangganan stream `onRegistered` SEBELUM memanggil `register()`,
-  /// agar Firebase Installation ID (FID) tidak terlewat.
-  void _listenRegistration() {
-    _registrationSubscription = _messaging.onRegistered.listen(
+  void _listenRegistration(FirebaseMessaging messaging) {
+    _registrationSubscription = messaging.onRegistered.listen(
       (String id) {
         installationId.value = id;
         debugPrint('Firebase Installation ID: $id');
+        unawaited(_registerDeviceTokenOnBackend(id));
       },
       onError: (Object error) {
         debugPrint('Gagal registrasi ke FCM: $error');
@@ -82,29 +106,52 @@ class NotificationService {
     );
   }
 
+  Future<void> _registerDeviceTokenOnBackend(String fcmToken) async {
+    try {
+      final jwt = await AuthSessionService.getToken();
+      if (jwt == null || jwt.isEmpty || fcmToken.isEmpty) return;
+
+      final uri = Uri.parse('${AppConfig.baseUrl}/api/users/me/devices');
+      await http
+          .post(
+            uri,
+            headers: {
+              'Accept': 'application/json',
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $jwt',
+            },
+            body: jsonEncode({
+              'fcm_token': fcmToken,
+              'platform': defaultTargetPlatform == TargetPlatform.iOS
+                  ? 'ios'
+                  : 'android',
+            }),
+          )
+          .timeout(AppConfig.requestTimeout);
+    } catch (_) {
+      // Abaikan jika offline; akan tersinkron saat login/sesi berikutnya
+    }
+  }
+
   void _listenMessages() {
-    // Aplikasi sedang terbuka (foreground): notifikasi tidak ditampilkan sistem,
-    // sehingga aplikasi menampilkannya lewat banner/SnackBar in-app.
     _foregroundSubscription = FirebaseMessaging.onMessage.listen((
       RemoteMessage message,
     ) {
       debugPrint('Pesan foreground: ${message.messageId}');
       debugPrint('Data pesan: ${message.data}');
       _recordIncomingNotification(message);
-      _showInAppBanner(message);
+      _showFcmInAppBanner(message);
+      unawaited(refreshNow(showNewBanner: false));
     });
 
-    // Aplikasi berada di background, lalu notifikasi ditekan pengguna.
     _openedAppSubscription = FirebaseMessaging.onMessageOpenedApp.listen(
       _handleMessageTap,
     );
   }
 
-  /// Menangani notifikasi yang membuka aplikasi dari keadaan terminated.
-  Future<void> _handleInitialMessage() async {
+  Future<void> _handleInitialMessage(FirebaseMessaging messaging) async {
     try {
-      final RemoteMessage? initialMessage = await _messaging
-          .getInitialMessage();
+      final RemoteMessage? initialMessage = await messaging.getInitialMessage();
       if (initialMessage != null) {
         if (navigatorKey.currentState == null) {
           _pendingInitialMessage = initialMessage;
@@ -117,8 +164,7 @@ class NotificationService {
     }
   }
 
-  /// Menjalankan navigasi tertunda setelah SplashScreen selesai dan
-  /// halaman utama sudah siap.
+  /// Menjalankan navigasi tertunda setelah SplashScreen selesai.
   void consumePendingMessage() {
     final pending = _pendingInitialMessage;
     if (pending == null) return;
@@ -145,14 +191,12 @@ class NotificationService {
         body: body.isNotEmpty ? body : 'Ketuk untuk melihat detail laporan.',
         timestamp: DateTime.now(),
         isRead: false,
-        reportId: reportId,
+        reportId: reportId?.toString(),
       ),
     );
   }
 
-  /// Menampilkan isi notifikasi di dalam aplikasi memakai SnackBar,
-  /// lengkap dengan aksi "Lihat" untuk membuka laporan terkait.
-  void _showInAppBanner(RemoteMessage message) {
+  void _showFcmInAppBanner(RemoteMessage message) {
     final overlayContext = navigatorKey.currentState?.overlay?.context;
     if (overlayContext == null) return;
 
@@ -165,6 +209,7 @@ class NotificationService {
         SnackBar(
           content: Text(title),
           duration: const Duration(seconds: 6),
+          behavior: SnackBarBehavior.floating,
           action: targetId == null
               ? null
               : SnackBarAction(
@@ -175,19 +220,14 @@ class NotificationService {
       );
   }
 
-  /// Membaca payload data lalu berpindah ke layar detail laporan.
-  ///
-  /// Mendukung payload proyek kelompok KILAS:
-  /// - `type`: `'upvote_milestone'` atau `'report_detail'` (serta `'detail'` untuk uji modul)
-  /// - `reportId` (serta `itemId` sebagai alias)
   void _handleMessageTap(RemoteMessage message) {
-    final String? type = message.data['type'];
+    final String? type = message.data['type']?.toString();
     final String? targetId =
-        message.data['reportId'] ?? message.data['itemId'];
+        (message.data['reportId'] ?? message.data['itemId'])?.toString();
 
     const supportedTypes = {'upvote_milestone', 'report_detail', 'detail'};
 
-    if (supportedTypes.contains(type) &&
+    if ((supportedTypes.contains(type) || targetId != null) &&
         targetId != null &&
         targetId.isNotEmpty) {
       navigatorKey.currentState?.pushNamed(
@@ -200,11 +240,119 @@ class NotificationService {
     debugPrint('Notifikasi tanpa data navigasi: ${message.data}');
   }
 
+  void _startPolling() {
+    _pollingTimer?.cancel();
+    _pollingTimer = Timer.periodic(_pollInterval, (_) {
+      refreshNow(showNewBanner: true);
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      refreshNow(showNewBanner: true);
+    }
+  }
+
+  /// Memuat notifikasi terbaru dari REST API bila pengguna sudah login.
+  Future<void> refreshNow({bool showNewBanner = false}) async {
+    final token = await AuthSessionService.getToken();
+    if (token == null || token.isEmpty) {
+      _seenNotificationIds.clear();
+      _hasCompletedInitialSync = false;
+      return;
+    }
+
+    final fid = installationId.value;
+    if (fid != null && fid.isNotEmpty) {
+      unawaited(_registerDeviceTokenOnBackend(fid));
+    }
+
+    final repo = NotificationRepository.instance;
+    final success = await repo.fetchNotificationsFromBackend();
+    if (!success) return;
+
+    final currentIds = repo.items.map((item) => item.id).toSet();
+    if (_hasCompletedInitialSync && showNewBanner) {
+      final newlyArrivedUnread = repo.items.where(
+        (item) => !item.isRead && !_seenNotificationIds.contains(item.id),
+      );
+      if (newlyArrivedUnread.isNotEmpty) {
+        _showRestInAppBanner(newlyArrivedUnread.first);
+      }
+    }
+
+    _seenNotificationIds
+      ..clear()
+      ..addAll(currentIds);
+    _hasCompletedInitialSync = true;
+  }
+
+  void _showRestInAppBanner(NotificationItem item) {
+    final overlayContext = navigatorKey.currentState?.overlay?.context;
+    if (overlayContext == null) return;
+
+    ScaffoldMessenger.of(overlayContext)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(item.title),
+          duration: const Duration(seconds: 5),
+          behavior: SnackBarBehavior.floating,
+          action: (item.reportId == null || item.reportId!.isEmpty)
+              ? null
+              : SnackBarAction(
+                  label: 'Lihat',
+                  onPressed: () {
+                    NotificationRepository.instance.markAsRead(item.id);
+                    navigatorKey.currentState?.pushNamed(
+                      AppRoutes.detail,
+                      arguments: item.reportId,
+                    );
+                  },
+                ),
+        ),
+      );
+  }
+
+  Future<void> resetSession() async {
+    final fid = installationId.value;
+    if (fid != null && fid.isNotEmpty) {
+      try {
+        final jwt = await AuthSessionService.getToken();
+        if (jwt != null && jwt.isNotEmpty) {
+          final uri = Uri.parse(
+            '${AppConfig.baseUrl}/api/users/me/devices/${Uri.encodeComponent(fid)}',
+          );
+          await http
+              .delete(
+                uri,
+                headers: {
+                  'Accept': 'application/json',
+                  'Authorization': 'Bearer $jwt',
+                },
+              )
+              .timeout(AppConfig.requestTimeout);
+        }
+      } catch (_) {}
+    }
+
+    _seenNotificationIds.clear();
+    _hasCompletedInitialSync = false;
+    NotificationRepository.instance.reset();
+  }
+
   void dispose() {
+    _pollingTimer?.cancel();
+    _pollingTimer = null;
     _registrationSubscription?.cancel();
     _foregroundSubscription?.cancel();
     _openedAppSubscription?.cancel();
     installationId.dispose();
     authorizationStatus.dispose();
+    if (_initialized) {
+      WidgetsBinding.instance.removeObserver(this);
+      _initialized = false;
+    }
   }
 }

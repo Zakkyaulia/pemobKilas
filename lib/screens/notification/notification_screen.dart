@@ -2,12 +2,14 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
+import '../../routes/app_routes.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/home_colors.dart';
 import '../../theme/home_shadows.dart';
 import '../../theme/home_text_styles.dart';
 import '../../utils/time_utils.dart';
+import '../profile/data/user_profile_repository.dart';
 import 'data/notification_repository.dart';
 import 'models/notification_model.dart';
 
@@ -17,20 +19,14 @@ const double _kBarHeight = 64.0;
 /// Blur sigma backdrop glass, identik dengan HomeAppBar.
 const double _kBlurSigma = 24.0;
 
-/// Halaman Notifikasi KILAS.
+/// Halaman Pusat Notifikasi KILAS (FR-C1).
 ///
-/// Menampilkan daftar notifikasi in-app yang dikelompokkan berdasarkan waktu:
-/// - Hari ini
-/// - Kemarin
-/// - Lebih lama
-///
-/// Fitur:
-/// - Badge unread (dot merah) per item
-/// - Swipe to dismiss untuk menghapus satu notifikasi
-/// - Tombol "Tandai semua dibaca"
-/// - Tombol "Hapus semua" di action sheet
-/// - Empty state bergaya saat tidak ada notifikasi
-/// - Tap untuk menandai sebagai dibaca (navigasi akan ditambahkan saat backend tersedia)
+/// Menampilkan daftar riwayat notifikasi pengguna dari backend REST API:
+/// - Badge jumlah notifikasi belum dibaca di header & navigasi
+/// - Saklar "Pengingat Harian (Belum Melapor Hari Ini)" tersinkron ke backend
+/// - Filter: Semua, Upvote / Milestone, dan Pengingat
+/// - Tandai satu atau semua dibaca + navigasi ke detail laporan
+/// - Hapus satu notifikasi (swipe atau tombol hapus) & hapus semua dengan konfirmasi
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
 
@@ -41,6 +37,14 @@ class NotificationScreen extends StatefulWidget {
 class _NotificationScreenState extends State<NotificationScreen> {
   /// Filter yang sedang aktif. Null berarti tampilkan semua.
   NotifType? _activeFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationRepository.instance.fetchNotificationsFromBackend();
+    });
+  }
 
   List<NotificationItem> _filteredItems(List<NotificationItem> all) {
     if (_activeFilter == null) return all;
@@ -60,7 +64,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
     };
 
     for (final item in items) {
-      final d = DateTime(item.timestamp.year, item.timestamp.month, item.timestamp.day);
+      final localTime = item.timestamp.toLocal();
+      final d = DateTime(localTime.year, localTime.month, localTime.day);
       if (d == today) {
         result['Hari Ini']!.add(item);
       } else if (d == yesterday) {
@@ -70,9 +75,45 @@ class _NotificationScreenState extends State<NotificationScreen> {
       }
     }
 
-    // Hapus grup kosong agar tidak ada header gantung.
     result.removeWhere((_, v) => v.isEmpty);
     return result;
+  }
+
+  Future<void> _onRefresh() async {
+    await Future.wait([
+      NotificationRepository.instance.fetchNotificationsFromBackend(),
+      UserProfileRepository.instance.fetchProfileFromBackend(),
+    ]);
+  }
+
+  Future<void> _handleNotifTap(NotificationItem item) async {
+    await NotificationRepository.instance.markAsRead(item.id);
+    if (!mounted) return;
+    if (item.reportId != null && item.reportId!.isNotEmpty) {
+      await Navigator.of(context).pushNamed(
+        AppRoutes.detail,
+        arguments: item.reportId,
+      );
+    }
+  }
+
+  Future<void> _handleToggleReminder(bool value) async {
+    final ok = await UserProfileRepository.instance.togglePengingatHarian(value);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? (value
+                    ? 'Pengingat harian diaktifkan.'
+                    : 'Pengingat harian dinonaktifkan.')
+                : 'Gagal menyimpan pengaturan pengingat ke server.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   void _showClearConfirm() {
@@ -100,62 +141,95 @@ class _NotificationScreenState extends State<NotificationScreen> {
         children: [
           // ── Konten scroll ───────────────────────────────────────────
           ListenableBuilder(
-            listenable: NotificationRepository.instance,
+            listenable: Listenable.merge([
+              NotificationRepository.instance,
+              UserProfileRepository.instance,
+            ]),
             builder: (context, _) {
               final repo = NotificationRepository.instance;
               final filtered = _filteredItems(repo.items);
               final grouped = _groupItems(filtered);
+              final reminderEnabled =
+                  UserProfileRepository.instance.profile.pengingatAktif;
 
-              return CustomScrollView(
-                physics: const BouncingScrollPhysics(),
-                slivers: [
-                  // Spacer untuk header
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: headerHeight + AppSpacing.sm),
+              return RefreshIndicator(
+                edgeOffset: headerHeight,
+                color: HomeColors.primaryContainer,
+                onRefresh: _onRefresh,
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
                   ),
-
-                  // Filter chips
-                  SliverToBoxAdapter(
-                    child: _FilterChips(
-                      activeFilter: _activeFilter,
-                      onFilterChanged: (f) => setState(() => _activeFilter = f),
+                  slivers: [
+                    // Spacer untuk header
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: headerHeight + AppSpacing.md),
                     ),
-                  ),
 
-                  const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.sm)),
-
-                  // Konten utama
-                  if (filtered.isEmpty)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _EmptyState(isFiltered: _activeFilter != null),
-                    )
-                  else ...[
-                    for (final entry in grouped.entries) ...[
-                      // Header grup
-                      SliverToBoxAdapter(
-                        child: _GroupHeader(label: entry.key),
+                    // Saklar Pengingat Harian (FR-C1)
+                    SliverToBoxAdapter(
+                      child: _DailyReminderCard(
+                        enabled: reminderEnabled,
+                        onChanged: _handleToggleReminder,
                       ),
-                      // List item dalam grup
-                      SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, i) {
-                            final item = entry.value[i];
-                            return _DismissibleNotifTile(
-                              item: item,
-                              onDismissed: () => NotificationRepository.instance.remove(item.id),
-                              onTap: () => NotificationRepository.instance.markAsRead(item.id),
-                            );
-                          },
-                          childCount: entry.value.length,
+                    ),
+
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: AppSpacing.md),
+                    ),
+
+                    // Filter chips
+                    SliverToBoxAdapter(
+                      child: _FilterChips(
+                        activeFilter: _activeFilter,
+                        onFilterChanged: (f) => setState(() => _activeFilter = f),
+                      ),
+                    ),
+
+                    const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.sm)),
+
+                    // Loading indikator saat daftar masih kosong
+                    if (repo.isLoading && repo.items.isEmpty)
+                      const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (filtered.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: _EmptyState(
+                          isFiltered: _activeFilter != null,
+                          errorMessage: repo.errorMessage,
                         ),
+                      )
+                    else ...[
+                      for (final entry in grouped.entries) ...[
+                        SliverToBoxAdapter(
+                          child: _GroupHeader(label: entry.key),
+                        ),
+                        SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (context, i) {
+                              final item = entry.value[i];
+                              return _DismissibleNotifTile(
+                                item: item,
+                                onDismissed: () =>
+                                    NotificationRepository.instance.remove(item.id),
+                                onDeletePressed: () =>
+                                    NotificationRepository.instance.remove(item.id),
+                                onTap: () => _handleNotifTap(item),
+                              );
+                            },
+                            childCount: entry.value.length,
+                          ),
+                        ),
+                      ],
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: bottomPadding + 96),
                       ),
                     ],
-                    SliverToBoxAdapter(
-                      child: SizedBox(height: bottomPadding + 96),
-                    ),
                   ],
-                ],
+                ),
               );
             },
           ),
@@ -170,6 +244,80 @@ class _NotificationScreenState extends State<NotificationScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Saklar Pengingat Harian
+// ════════════════════════════════════════════════════════════════════════════
+
+class _DailyReminderCard extends StatelessWidget {
+  const _DailyReminderCard({
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppPalette.surface(context),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppPalette.divider(context)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3C7),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.alarm_rounded,
+                color: Color(0xFFF59E0B),
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Pengingat Harian (Belum Melapor Hari Ini)',
+                    style: HomeTextStyles.labelMd.copyWith(
+                      color: AppPalette.textPrimary(context),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Terima pengingat harian pukul 16:00 WIB jika belum melapor',
+                    style: HomeTextStyles.bodySm.copyWith(
+                      color: AppPalette.textSecondary(context),
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Switch.adaptive(
+              value: enabled,
+              activeTrackColor: HomeColors.primaryContainer,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -205,19 +353,59 @@ class _NotifAppBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: Row(
                 children: [
-                  // Ikon notif
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: HomeColors.primaryContainer.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.notifications_rounded,
-                      size: 20,
-                      color: HomeColors.primaryContainer,
-                    ),
+                  // Ikon notif dengan badge angka unread
+                  ListenableBuilder(
+                    listenable: NotificationRepository.instance,
+                    builder: (context, _) {
+                      final unread = NotificationRepository.instance.unreadCount;
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: HomeColors.primaryContainer
+                                  .withValues(alpha: 0.12),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.notifications_rounded,
+                              size: 20,
+                              color: HomeColors.primaryContainer,
+                            ),
+                          ),
+                          if (unread > 0)
+                            Positioned(
+                              top: -2,
+                              right: -4,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: HomeColors.statusFacility,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: AppPalette.surface(context),
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Text(
+                                  unread > 99 ? '99+' : '$unread',
+                                  style: const TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                    height: 1.1,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(width: AppSpacing.md),
                   // Title + subtitle
@@ -238,7 +426,8 @@ class _NotifAppBar extends StatelessWidget {
                         ListenableBuilder(
                           listenable: NotificationRepository.instance,
                           builder: (context, _) {
-                            final count = NotificationRepository.instance.unreadCount;
+                            final count =
+                                NotificationRepository.instance.unreadCount;
                             return Text(
                               count > 0
                                   ? '$count notifikasi belum dibaca'
@@ -265,8 +454,8 @@ class _NotifAppBar extends StatelessWidget {
                       if (!hasUnread) return const SizedBox.shrink();
                       return IconButton(
                         onPressed: NotificationRepository.instance.markAllAsRead,
-                        tooltip: 'Tandai semua dibaca',
-                        icon: Icon(
+                        tooltip: 'Tandai Semua Dibaca',
+                        icon: const Icon(
                           Icons.done_all_rounded,
                           size: 22,
                           color: HomeColors.primaryContainer,
@@ -317,7 +506,7 @@ class _FilterChips extends StatelessWidget {
 
   static const _filters = [
     (null, 'Semua', Icons.apps_rounded),
-    (NotifType.upvote, 'Upvote', Icons.arrow_upward_rounded),
+    (NotifType.upvote, 'Upvote / Milestone', Icons.arrow_upward_rounded),
     (NotifType.pengingat, 'Pengingat', Icons.alarm_rounded),
   ];
 
@@ -429,11 +618,13 @@ class _DismissibleNotifTile extends StatelessWidget {
   const _DismissibleNotifTile({
     required this.item,
     required this.onDismissed,
+    required this.onDeletePressed,
     required this.onTap,
   });
 
   final NotificationItem item;
   final VoidCallback onDismissed;
+  final VoidCallback onDeletePressed;
   final VoidCallback onTap;
 
   @override
@@ -443,7 +634,11 @@ class _DismissibleNotifTile extends StatelessWidget {
       direction: DismissDirection.endToStart,
       background: _DismissBackground(),
       onDismissed: (_) => onDismissed(),
-      child: _NotifTile(item: item, onTap: onTap),
+      child: _NotifTile(
+        item: item,
+        onTap: onTap,
+        onDeletePressed: onDeletePressed,
+      ),
     );
   }
 }
@@ -483,10 +678,15 @@ class _DismissBackground extends StatelessWidget {
 // ════════════════════════════════════════════════════════════════════════════
 
 class _NotifTile extends StatelessWidget {
-  const _NotifTile({required this.item, required this.onTap});
+  const _NotifTile({
+    required this.item,
+    required this.onTap,
+    required this.onDeletePressed,
+  });
 
   final NotificationItem item;
   final VoidCallback onTap;
+  final VoidCallback onDeletePressed;
 
   @override
   Widget build(BuildContext context) {
@@ -560,7 +760,7 @@ class _NotifTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Baris pertama: kategori chip + timestamp
+                    // Baris pertama: kategori chip + timestamp + tombol hapus
                     Row(
                       children: [
                         Container(
@@ -589,6 +789,22 @@ class _NotifTile extends StatelessWidget {
                           style: HomeTextStyles.labelSm.copyWith(
                             color: AppPalette.textSecondary(context),
                           ),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: 'Hapus notifikasi',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 28,
+                          ),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 16,
+                            color: AppPalette.textSecondary(context)
+                                .withValues(alpha: 0.65),
+                          ),
+                          onPressed: onDeletePressed,
                         ),
                       ],
                     ),
@@ -620,7 +836,7 @@ class _NotifTile extends StatelessWidget {
                     ),
 
                     // Garis aksen bawah jika ada reportId
-                    if (item.reportId != null) ...[
+                    if (item.reportId != null && item.reportId!.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.xs),
                       Row(
                         children: [
@@ -656,9 +872,10 @@ class _NotifTile extends StatelessWidget {
 // ════════════════════════════════════════════════════════════════════════════
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.isFiltered});
+  const _EmptyState({required this.isFiltered, this.errorMessage});
 
   final bool isFiltered;
+  final String? errorMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -667,7 +884,6 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // Ilustrasi ikon
           Container(
             width: 80,
             height: 80,
@@ -685,7 +901,9 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xl),
           Text(
-            isFiltered ? 'Tidak ada notifikasi\ndalam kategori ini' : 'Belum ada notifikasi',
+            isFiltered
+                ? 'Tidak ada notifikasi\ndalam kategori ini'
+                : 'Belum ada notifikasi',
             textAlign: TextAlign.center,
             style: HomeTextStyles.headlineSm.copyWith(
               color: AppPalette.textPrimary(context),
@@ -694,9 +912,11 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            isFiltered
-                ? 'Coba pilih kategori lain atau lihat semua notifikasi.'
-                : 'Notifikasi tentang laporan, upvote, dan pengumuman kampus akan muncul di sini.',
+            errorMessage != null && !isFiltered
+                ? '$errorMessage Tarik ke bawah untuk memuat ulang.'
+                : isFiltered
+                    ? 'Coba pilih kategori lain atau lihat semua notifikasi.'
+                    : 'Notifikasi tentang capaian upvote dan pengingat harian akan muncul di sini.',
             textAlign: TextAlign.center,
             style: HomeTextStyles.bodyMd.copyWith(
               color: AppPalette.textSecondary(context),
@@ -734,7 +954,6 @@ class _ClearAllSheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Handle
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Container(
@@ -750,7 +969,6 @@ class _ClearAllSheet extends StatelessWidget {
             padding: const EdgeInsets.all(AppSpacing.xl),
             child: Column(
               children: [
-                // Ikon peringatan
                 Container(
                   width: 56,
                   height: 56,
@@ -784,7 +1002,6 @@ class _ClearAllSheet extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xl),
                 Row(
                   children: [
-                    // Batal
                     Expanded(
                       child: GestureDetector(
                         onTap: () => Navigator.pop(context),
@@ -806,7 +1023,6 @@ class _ClearAllSheet extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: AppSpacing.md),
-                    // Hapus
                     Expanded(
                       child: GestureDetector(
                         onTap: onConfirm,
@@ -817,7 +1033,8 @@ class _ClearAllSheet extends StatelessWidget {
                             borderRadius: BorderRadius.circular(12),
                             boxShadow: [
                               BoxShadow(
-                                color: HomeColors.statusFacility.withValues(alpha: 0.3),
+                                color: HomeColors.statusFacility
+                                    .withValues(alpha: 0.3),
                                 blurRadius: 12,
                                 offset: const Offset(0, 4),
                               ),

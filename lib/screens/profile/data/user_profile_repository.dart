@@ -4,7 +4,10 @@ import 'package:http/http.dart' as http;
 
 import '../../../config/app_config.dart';
 import '../../../services/auth_session_service.dart';
+import '../../../services/user_api_service.dart';
 import '../../home/models/report_model.dart';
+import '../../notification/data/notification_repository.dart';
+import '../../report/data/draft_repository.dart';
 import '../models/user_profile_model.dart';
 
 /// Model data statistik kontribusi pribadi dari endpoint `GET /api/users/me/stats` (FR-17 & FR-B6).
@@ -44,8 +47,10 @@ class PersonalStatsData {
     final trend = map['trend'] is Map<String, dynamic>
         ? map['trend'] as Map<String, dynamic>
         : const <String, dynamic>{};
-    final rawLabels = trend['labels'] is List ? trend['labels'] as List : const [];
-    final rawValues = trend['values'] is List ? trend['values'] as List : const [];
+    final rawLabels =
+        trend['labels'] is List ? trend['labels'] as List : const [];
+    final rawValues =
+        trend['values'] is List ? trend['values'] as List : const [];
     final rawTopReport = map['top_report'];
 
     return PersonalStatsData(
@@ -58,9 +63,11 @@ class PersonalStatsData {
           0,
       totalReports: (map['total_reports'] as num?)?.toInt() ?? 0,
       reportsThisMonth: (map['reports_this_month'] as num?)?.toInt() ?? 0,
-      totalUpvotesReceived: (map['total_upvotes_received'] as num?)?.toInt() ?? 0,
+      totalUpvotesReceived:
+          (map['total_upvotes_received'] as num?)?.toInt() ?? 0,
       kondisiKampusCount: (byCategory['kondisi_kampus'] as num?)?.toInt() ?? 0,
-      informasiPentingCount: (byCategory['informasi_penting'] as num?)?.toInt() ?? 0,
+      informasiPentingCount:
+          (byCategory['informasi_penting'] as num?)?.toInt() ?? 0,
       trendUnit: trend['unit'] as String? ?? 'Bulan',
       trendLabels: rawLabels.map((e) => e.toString()).toList(),
       trendValues: rawValues.map((e) => (e as num?)?.toInt() ?? 0).toList(),
@@ -74,64 +81,22 @@ class PersonalStatsData {
 /// Singleton repository untuk mengelola state profil pengguna dan log aktivitas pribadi.
 class UserProfileRepository extends ChangeNotifier {
   UserProfileRepository._() {
-    _profile = const UserProfileModel(
-      userId: '',
-      email: '',
-      username: '',
-      nama: 'Pengguna KILAS',
-      bio: 'Mahasiswa aktif Universitas Andalas.',
-      fotoProfil: null,
-      pengingatAktif: true,
-      fakultas: null,
-      jurusan: null,
-    );
-
-    _activities = [
-      ActivityLogItem(
-        id: 'act-1',
-        actionType: ActivityActionType.buatLaporan,
-        title: 'Menerbitkan Laporan',
-        description: 'AC Ruang Kuliah GKB C 204 bocor & tidak dingin',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 15)),
-        reportId: 'post-1',
-      ),
-      ActivityLogItem(
-        id: 'act-2',
-        actionType: ActivityActionType.upvote,
-        title: 'Memberikan Upvote',
-        description: 'Upvote pada laporan Bundaran PKM UNAND',
-        timestamp: DateTime.now().subtract(const Duration(hours: 2)),
-        reportId: 'post-2',
-      ),
-      ActivityLogItem(
-        id: 'act-3',
-        actionType: ActivityActionType.bookmark,
-        title: 'Menyimpan ke Bookmark',
-        description: 'Menyimpan laporan Jadwal Pemadaman Listrik Gedung FTI',
-        timestamp: DateTime.now().subtract(const Duration(hours: 5)),
-        reportId: 'post-6',
-      ),
-      ActivityLogItem(
-        id: 'act-4',
-        actionType: ActivityActionType.ubahLaporan,
-        title: 'Memperbarui Laporan',
-        description: 'Menambahkan keterangan detail pada laporan fasilitas parkir',
-        timestamp: DateTime.now().subtract(const Duration(days: 1)),
-        reportId: 'post-1',
-      ),
-      ActivityLogItem(
-        id: 'act-5',
-        actionType: ActivityActionType.upvote,
-        title: 'Memberikan Upvote',
-        description: 'Upvote pada laporan Pipa Air Toilet Bocor Gedung C',
-        timestamp: DateTime.now().subtract(const Duration(days: 2)),
-        reportId: 'post-4',
-      ),
-    ];
-
-    // Inisialisasi otomatis jika ada sesi aktif
+    _profile = _defaultProfile();
+    _activities = [];
     initFromSession();
   }
+
+  static UserProfileModel _defaultProfile() => const UserProfileModel(
+        userId: '',
+        email: '',
+        username: '',
+        nama: 'Pengguna KILAS',
+        bio: 'Mahasiswa aktif Universitas Andalas.',
+        fotoProfil: null,
+        pengingatAktif: true,
+        fakultas: null,
+        jurusan: null,
+      );
 
   static final UserProfileRepository _instance = UserProfileRepository._();
   static UserProfileRepository get instance => _instance;
@@ -147,6 +112,9 @@ class UserProfileRepository extends ChangeNotifier {
   bool _isLoadingStats = false;
   String? _statsError;
 
+  bool _isLoadingActivities = false;
+  String? _activitiesError;
+
   UserProfileModel get profile => _profile;
   UserProfileModel get currentUser => _profile;
   List<ActivityLogItem> get activities => List.unmodifiable(_activities);
@@ -157,6 +125,8 @@ class UserProfileRepository extends ChangeNotifier {
   bool get hasLoadedStats => _hasLoadedStats;
   bool get isLoadingStats => _isLoadingStats;
   String? get statsError => _statsError;
+  bool get isLoadingActivities => _isLoadingActivities;
+  String? get activitiesError => _activitiesError;
 
   PersonalStatsData? statsForPeriod(String period) => _statsByPeriod[period];
 
@@ -164,17 +134,22 @@ class UserProfileRepository extends ChangeNotifier {
   void setProfile(UserProfileModel model) {
     final userChanged = _profile.userId != model.userId;
     _profile = model;
+    DraftRepository.instance.setCurrentUser(model.userId);
     if (userChanged) {
       _myReports = [];
+      _activities = [];
       _statsByPeriod.clear();
       _totalReportsCount = 0;
       _totalUpvotesCount = 0;
       _reportsThisMonthCount = 0;
       _hasLoadedStats = false;
       _statsError = null;
+      _activitiesError = null;
     }
     if (model.userId.isNotEmpty) {
       fetchMyStats();
+      fetchMyActivities();
+      NotificationRepository.instance.fetchNotificationsFromBackend();
     }
     notifyListeners();
   }
@@ -184,10 +159,52 @@ class UserProfileRepository extends ChangeNotifier {
     final savedData = await AuthSessionService.getSavedUser();
     if (savedData != null) {
       _profile = UserProfileModel.fromMap(savedData);
+      DraftRepository.instance.setCurrentUser(_profile.userId);
       notifyListeners();
     }
     await fetchProfileFromBackend();
-    await fetchMyStats();
+    await Future.wait([
+      fetchMyStats(),
+      fetchMyActivities(),
+    ]);
+  }
+
+  /// Memuat riwayat aktivitas pribadi dari backend `GET /api/users/me/activities` (FR-C5).
+  Future<void> fetchMyActivities({
+    String? type,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    final token = await AuthSessionService.getToken();
+    if (token == null || token.isEmpty) return;
+
+    _isLoadingActivities = true;
+    _activitiesError = null;
+    notifyListeners();
+
+    String? formatDate(DateTime? dt) {
+      if (dt == null) return null;
+      final y = dt.year.toString().padLeft(4, '0');
+      final m = dt.month.toString().padLeft(2, '0');
+      final d = dt.day.toString().padLeft(2, '0');
+      return '$y-$m-$d';
+    }
+
+    try {
+      final remote = await UserApiService.getMyActivities(
+        type: type,
+        startDate: formatDate(startDate),
+        endDate: formatDate(endDate),
+      );
+      _activities = remote;
+      _isLoadingActivities = false;
+      _activitiesError = null;
+      notifyListeners();
+    } catch (e) {
+      _isLoadingActivities = false;
+      _activitiesError = e.toString();
+      notifyListeners();
+    }
   }
 
   /// Memuat statistik kontribusi pribadi dan daftar laporan terbitan pengguna
@@ -273,8 +290,10 @@ class UserProfileRepository extends ChangeNotifier {
           final nextProfile = UserProfileModel.fromMap(userJson);
           final userChanged = _profile.userId != nextProfile.userId;
           _profile = nextProfile;
+          DraftRepository.instance.setCurrentUser(_profile.userId);
           if (userChanged) {
             _myReports = [];
+            _activities = [];
             _statsByPeriod.clear();
             _totalReportsCount = 0;
             _totalUpvotesCount = 0;
@@ -293,7 +312,6 @@ class UserProfileRepository extends ChangeNotifier {
       // Abaikan jika offline / koneksi timeout
     }
   }
-
 
   /// Mengubah data profil pengguna (FR-03).
   void updateProfile({
@@ -315,13 +333,27 @@ class UserProfileRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Mengaktifkan / mematikan saklar pengingat harian (FR-18 / FR-B7).
-  void togglePengingatHarian(bool value) {
+  /// Mengaktifkan / mematikan saklar pengingat harian & menyimpannya ke backend (FR-C1).
+  Future<bool> togglePengingatHarian(bool value) async {
+    final previous = _profile.pengingatAktif;
     _profile = _profile.copyWith(pengingatAktif: value);
     notifyListeners();
+
+    final ok = await UserApiService.updateDailyReminderPreference(value);
+    if (!ok) {
+      _profile = _profile.copyWith(pengingatAktif: previous);
+      notifyListeners();
+      return false;
+    }
+
+    await AuthSessionService.saveSession(
+      identifier: _profile.email,
+      userData: _profile.toJson(),
+    );
+    return true;
   }
 
-  /// Menambahkan riwayat aktivitas baru (FR-24 & FR-C6).
+  /// Menambahkan riwayat aktivitas sementara secara lokal agar UI langsung responsif.
   void addActivity({
     required ActivityActionType actionType,
     required String title,
@@ -342,28 +374,64 @@ class UserProfileRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menghapus seluruh riwayat aktivitas pribadi (FR-C6).
-  void clearActivities() {
+  /// Menghapus seluruh riwayat aktivitas pribadi di backend & lokal (FR-C5).
+  Future<bool> clearActivities() async {
+    final backup = List<ActivityLogItem>.from(_activities);
     _activities.clear();
     notifyListeners();
+
+    try {
+      await UserApiService.clearMyActivities();
+      return true;
+    } catch (_) {
+      _activities = backup;
+      notifyListeners();
+      return false;
+    }
   }
 
-  /// Menghapus satu item riwayat aktivitas pribadi (FR-C6).
-  void removeActivity(String id) {
-    _activities.removeWhere((item) => item.id == id);
+  /// Menghapus satu item riwayat aktivitas pribadi di backend & lokal (FR-C5).
+  Future<bool> removeActivity(String id) async {
+    final idx = _activities.indexWhere((item) => item.id == id);
+    if (idx == -1) return false;
+    final removed = _activities.removeAt(idx);
+    notifyListeners();
+
+    if (id.startsWith('act-')) {
+      return true;
+    }
+
+    try {
+      await UserApiService.deleteMyActivity(id);
+      return true;
+    } catch (_) {
+      _activities.insert(idx.clamp(0, _activities.length), removed);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Membersihkan seluruh state pengguna saat logout.
+  void resetOnLogout() {
+    _profile = _defaultProfile();
+    _activities = [];
+    _myReports = [];
+    _statsByPeriod.clear();
+    _totalReportsCount = 0;
+    _totalUpvotesCount = 0;
+    _reportsThisMonthCount = 0;
+    _hasLoadedStats = false;
+    _statsError = null;
+    _activitiesError = null;
+    DraftRepository.instance.setCurrentUser('');
+    NotificationRepository.instance.reset();
     notifyListeners();
   }
 
-  /// Mengambil data profil pengguna secara asinkron dari API backend.
-  Future<UserProfileModel> fetchProfile() async {
-    // Slot untuk memanggil endpoint: GET /api/user/profile
-    return _profile;
-  }
+  Future<UserProfileModel> fetchProfile() async => _profile;
 
-  /// Sinkronisasi pembaharuan profil ke backend server.
   Future<bool> syncProfile(UserProfileModel updated) async {
     setProfile(updated);
-    // Slot untuk memanggil endpoint: PUT /api/user/profile
     return true;
   }
 }

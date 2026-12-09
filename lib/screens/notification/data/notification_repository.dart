@@ -8,36 +8,51 @@ import '../models/notification_model.dart';
 
 /// Singleton repository untuk mengelola state daftar notifikasi in-app KILAS.
 ///
-/// Menyediakan:
-/// - Daftar notifikasi dengan integrasi REST API backend KILAS (/api/notifications)
-/// - Penanda baca (read/unread) per item
-/// - Jumlah notifikasi belum dibaca (untuk badge bottom nav)
-/// - Tandai semua sudah dibaca
-/// - Hapus satu atau semua notifikasi
+/// Terhubung penuh dengan REST API backend (`/api/notifications`) tanpa Firebase.
 class NotificationRepository extends ChangeNotifier {
-  NotificationRepository._() {
-    _items = _buildMockData();
-    fetchNotificationsFromBackend();
-  }
+  NotificationRepository._({
+    this._client,
+    Future<String?> Function()? tokenProvider,
+  }) : _tokenProvider = tokenProvider ?? AuthSessionService.getToken;
+
+  @visibleForTesting
+  factory NotificationRepository.forTesting({
+    required http.Client client,
+    Future<String?> Function()? tokenProvider,
+  }) => NotificationRepository._(
+    client: client,
+    tokenProvider: tokenProvider ?? () async => 'test-token',
+  );
 
   static final NotificationRepository _instance = NotificationRepository._();
   static NotificationRepository get instance => _instance;
 
-  late List<NotificationItem> _items;
+  final http.Client? _client;
+  final Future<String?> Function() _tokenProvider;
+
+  List<NotificationItem> _items = [];
+  int _unreadCount = 0;
+  bool _isLoading = false;
+  String? _errorMessage;
 
   /// Semua item notifikasi (paling baru di atas).
   List<NotificationItem> get items => List.unmodifiable(_items);
 
-  /// Jumlah notifikasi yang belum dibaca (untuk badge merah di bottom nav).
-  int get unreadCount => _items.where((n) => !n.isRead).length;
+  /// Jumlah notifikasi yang belum dibaca (dari server atau hasil sinkron lokal).
+  int get unreadCount => _unreadCount;
 
   /// Apakah ada notifikasi yang belum dibaca.
-  bool get hasUnread => unreadCount > 0;
+  bool get hasUnread => _unreadCount > 0;
 
-  // ── Integrasi REST API Backend ─────────────────────────────────────────────
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+
+  void _recalculateUnread() {
+    _unreadCount = _items.where((n) => !n.isRead).length;
+  }
 
   Future<Map<String, String>> _authHeaders() async {
-    final token = await AuthSessionService.getToken();
+    final token = await _tokenProvider();
     final headers = <String, String>{
       'Accept': 'application/json',
       'Content-Type': 'application/json',
@@ -48,181 +63,156 @@ class NotificationRepository extends ChangeNotifier {
     return headers;
   }
 
-  /// Mengambil riwayat notifikasi dari server backend KILAS (FR-19 & FR-A8).
-  Future<void> fetchNotificationsFromBackend() async {
-    try {
-      final token = await AuthSessionService.getToken();
-      if (token == null || token.isEmpty) return;
+  Future<http.Response> _get(Uri uri, Map<String, String> headers) {
+    final fn = _client?.get ?? http.get;
+    return fn(uri, headers: headers).timeout(AppConfig.requestTimeout);
+  }
 
+  Future<http.Response> _patch(Uri uri, Map<String, String> headers) {
+    final fn = _client?.patch ?? http.patch;
+    return fn(uri, headers: headers).timeout(AppConfig.requestTimeout);
+  }
+
+  Future<http.Response> _delete(Uri uri, Map<String, String> headers) {
+    final fn = _client?.delete ?? http.delete;
+    return fn(uri, headers: headers).timeout(AppConfig.requestTimeout);
+  }
+
+  /// Mengambil riwayat notifikasi + `unreadCount` dari server backend KILAS (FR-C1).
+  Future<bool> fetchNotificationsFromBackend() async {
+    final token = await _tokenProvider();
+    if (token == null || token.isEmpty) {
+      reset();
+      return false;
+    }
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
       final uri = Uri.parse('${AppConfig.baseUrl}/api/notifications');
       final headers = await _authHeaders();
-      final response = await http
-          .get(uri, headers: headers)
-          .timeout(AppConfig.requestTimeout);
+      final response = await _get(uri, headers);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final body = jsonDecode(response.body) as Map<String, dynamic>;
         final data = body['data'];
-        if (data is List) {
-          final remoteItems = data
-              .map((item) => NotificationItem.fromMap(item as Map<String, dynamic>))
-              .toList();
-          if (remoteItems.isNotEmpty) {
-            _items = remoteItems;
-            notifyListeners();
+
+        List<dynamic>? rawList;
+        int? serverUnread;
+
+        if (data is Map<String, dynamic>) {
+          if (data['items'] is List) {
+            rawList = data['items'] as List;
           }
+          final rawCount = data['unreadCount'] ?? data['unread_count'];
+          if (rawCount is num) {
+            serverUnread = rawCount.toInt();
+          }
+        } else if (data is List) {
+          rawList = data;
+        }
+
+        if (rawList != null) {
+          _items = rawList
+              .whereType<Map<String, dynamic>>()
+              .map(NotificationItem.fromMap)
+              .toList();
+          if (serverUnread != null) {
+            _unreadCount = serverUnread;
+          } else {
+            _recalculateUnread();
+          }
+          _isLoading = false;
+          _errorMessage = null;
+          notifyListeners();
+          return true;
         }
       }
+
+      _isLoading = false;
+      _errorMessage = 'Gagal memuat notifikasi dari server.';
+      notifyListeners();
+      return false;
     } catch (_) {
-      // Abaikan jika offline / server tidak terjangkau
+      _isLoading = false;
+      _errorMessage = 'Tidak dapat terhubung ke server.';
+      notifyListeners();
+      return false;
     }
   }
 
-  // ── Aksi ────────────────────────────────────────────────────────────────
-
   /// Menandai satu notifikasi sebagai sudah dibaca.
-  void markAsRead(String id) {
+  Future<void> markAsRead(String id) async {
     final idx = _items.indexWhere((n) => n.id == id);
-    if (idx == -1) return;
-    if (_items[idx].isRead) return;
-    _items[idx] = _items[idx].copyWith(isRead: true);
-    notifyListeners();
+    if (idx != -1 && !_items[idx].isRead) {
+      _items[idx] = _items[idx].copyWith(isRead: true);
+      _recalculateUnread();
+      notifyListeners();
+    }
 
-    // Sync ke server secara async
-    _syncMarkAsRead(id);
-  }
-
-  Future<void> _syncMarkAsRead(String id) async {
     try {
       final uri = Uri.parse('${AppConfig.baseUrl}/api/notifications/$id/read');
       final headers = await _authHeaders();
-      await http.patch(uri, headers: headers).timeout(AppConfig.requestTimeout);
-    } catch (_) {}
+      await _patch(uri, headers);
+    } catch (_) {
+      // Abaikan jika offline sementara; akan tersinkron pada refresh berikutnya
+    }
   }
 
   /// Menandai SEMUA notifikasi sebagai sudah dibaca.
-  void markAllAsRead() {
+  Future<void> markAllAsRead() async {
     _items = _items.map((n) => n.copyWith(isRead: true)).toList();
+    _unreadCount = 0;
     notifyListeners();
 
-    _syncMarkAllAsRead();
-  }
-
-  Future<void> _syncMarkAllAsRead() async {
     try {
       final uri = Uri.parse('${AppConfig.baseUrl}/api/notifications/read-all');
       final headers = await _authHeaders();
-      await http.patch(uri, headers: headers).timeout(AppConfig.requestTimeout);
+      await _patch(uri, headers);
     } catch (_) {}
   }
 
   /// Menghapus satu notifikasi.
-  void remove(String id) {
+  Future<void> remove(String id) async {
     _items.removeWhere((n) => n.id == id);
+    _recalculateUnread();
     notifyListeners();
 
-    _syncDeleteNotification(id);
-  }
-
-  Future<void> _syncDeleteNotification(String id) async {
     try {
       final uri = Uri.parse('${AppConfig.baseUrl}/api/notifications/$id');
       final headers = await _authHeaders();
-      await http.delete(uri, headers: headers).timeout(AppConfig.requestTimeout);
+      await _delete(uri, headers);
     } catch (_) {}
   }
 
   /// Menghapus semua notifikasi.
-  void clearAll() {
+  Future<void> clearAll() async {
     _items.clear();
+    _unreadCount = 0;
     notifyListeners();
 
-    _syncClearAll();
-  }
-
-  Future<void> _syncClearAll() async {
     try {
       final uri = Uri.parse('${AppConfig.baseUrl}/api/notifications');
       final headers = await _authHeaders();
-      await http.delete(uri, headers: headers).timeout(AppConfig.requestTimeout);
+      await _delete(uri, headers);
     } catch (_) {}
   }
 
   /// Menambahkan notifikasi baru di posisi teratas.
   void add(NotificationItem item) {
     _items.insert(0, item);
+    _recalculateUnread();
     notifyListeners();
   }
 
-  // ── Mock Data ────────────────────────────────────────────────────────────
-
-  static List<NotificationItem> _buildMockData() {
-    final now = DateTime.now();
-    return [
-      // ── Hari ini ──────────────────────────────────────────────────────
-      NotificationItem(
-        id: 'notif-1',
-        type: NotifType.upvote,
-        title: 'Laporanmu mencapai 25 upvote',
-        body: '"AC Ruang Kuliah GKB C 204 bocor & tidak dingin" didukung 25 civitas UNAND.',
-        timestamp: now.subtract(const Duration(minutes: 5)),
-        isRead: false,
-        reportId: 'post-1',
-      ),
-      NotificationItem(
-        id: 'notif-2',
-        type: NotifType.pengingat,
-        title: 'Belum melapor hari ini',
-        body: 'Ada kondisi kampus yang perlu dilaporkan? Bagikan lewat KILAS.',
-        timestamp: now.subtract(const Duration(hours: 4)),
-        isRead: false,
-      ),
-      // ── Kemarin ───────────────────────────────────────────────────────
-      NotificationItem(
-        id: 'notif-3',
-        type: NotifType.upvote,
-        title: 'Laporanmu mencapai 10 upvote',
-        body: '"Pipa Air Toilet Bocor di Lantai 1 Gedung C" didukung 10 civitas UNAND.',
-        timestamp: now.subtract(const Duration(hours: 26)),
-        isRead: true,
-        reportId: 'post-19',
-      ),
-      NotificationItem(
-        id: 'notif-4',
-        type: NotifType.upvote,
-        title: 'Laporanmu mencapai 10 upvote',
-        body: '"AC Ruang Kuliah GKB C 204 bocor & tidak dingin" didukung 10 civitas UNAND.',
-        timestamp: now.subtract(const Duration(hours: 30)),
-        isRead: true,
-        reportId: 'post-1',
-      ),
-      // ── Lebih lama ────────────────────────────────────────────────────
-      NotificationItem(
-        id: 'notif-5',
-        type: NotifType.pengingat,
-        title: 'Belum melapor hari ini',
-        body: 'Ada kondisi kampus yang perlu dilaporkan? Bagikan lewat KILAS.',
-        timestamp: now.subtract(const Duration(days: 2, hours: 2)),
-        isRead: true,
-      ),
-      NotificationItem(
-        id: 'notif-6',
-        type: NotifType.upvote,
-        title: 'Laporanmu mencapai 5 upvote',
-        body: '"Pipa Air Toilet Bocor di Lantai 1 Gedung C" didukung 5 civitas UNAND.',
-        timestamp: now.subtract(const Duration(days: 3)),
-        isRead: true,
-        reportId: 'post-19',
-      ),
-      NotificationItem(
-        id: 'notif-7',
-        type: NotifType.upvote,
-        title: 'Laporanmu mencapai 5 upvote',
-        body: '"AC Ruang Kuliah GKB C 204 bocor & tidak dingin" didukung 5 civitas UNAND.',
-        timestamp: now.subtract(const Duration(days: 4)),
-        isRead: true,
-        reportId: 'post-1',
-      ),
-    ];
+  /// Membersihkan state lokal saat logout.
+  void reset() {
+    _items = [];
+    _unreadCount = 0;
+    _isLoading = false;
+    _errorMessage = null;
+    notifyListeners();
   }
 }

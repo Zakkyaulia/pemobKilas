@@ -1,0 +1,331 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:pemob_kilas/screens/home/models/report_model.dart';
+import 'package:pemob_kilas/screens/notification/data/notification_repository.dart';
+import 'package:pemob_kilas/screens/profile/models/user_profile_model.dart';
+import 'package:pemob_kilas/screens/report/data/draft_repository.dart';
+import 'package:pemob_kilas/screens/report/data/draft_sync_service.dart';
+import 'package:pemob_kilas/screens/report/models/draft_model.dart';
+import 'package:pemob_kilas/services/auth_session_service.dart';
+import 'package:pemob_kilas/services/report_api_service.dart';
+import 'package:pemob_kilas/services/user_api_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+ReportModel _sampleReport(String id) => ReportModel.fromMap({
+  'id': id,
+  'user_id': 'user-1',
+  'author_name': 'Mahasiswa UNAND',
+  'author_username': 'mhs',
+  'category': 'kondisi_kampus',
+  'title': 'Laporan $id',
+  'description': 'Deskripsi laporan $id',
+  'media': [],
+});
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('FR-C1: Pusat Notifikasi (REST API tanpa Firebase)', () {
+    test('Memuat items + unreadCount, tandai dibaca, dan hapus', () async {
+      final calls = <String>[];
+      final repo = NotificationRepository.forTesting(
+        client: MockClient((request) async {
+          calls.add('${request.method} ${request.url.path}');
+          if (request.method == 'GET' && request.url.path == '/api/notifications') {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'items': [
+                    {
+                      'id': 'n-1',
+                      'type': 'upvote_milestone',
+                      'title': '5 Upvote',
+                      'body': 'Laporan mencapai 5 upvote',
+                      'timestamp': '2026-12-09T01:00:00Z',
+                      'is_read': false,
+                      'report_id': 'rep-1',
+                    },
+                    {
+                      'id': 'n-2',
+                      'type': 'pengingat_harian',
+                      'title': 'Belum melapor hari ini',
+                      'body': 'Yuk bagikan kondisi kampus',
+                      'timestamp': '2026-12-08T09:00:00Z',
+                      'is_read': true,
+                      'report_id': null,
+                    },
+                  ],
+                  'unread_count': 1,
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response('{"success":true,"data":{}}', 200);
+        }),
+      );
+
+      final fetched = await repo.fetchNotificationsFromBackend();
+      expect(fetched, isTrue);
+      expect(repo.items.length, 2);
+      expect(repo.unreadCount, 1);
+      expect(repo.items.first.reportId, 'rep-1');
+
+      await repo.markAsRead('n-1');
+      expect(repo.unreadCount, 0);
+      expect(calls, contains('PATCH /api/notifications/n-1/read'));
+
+      await repo.remove('n-2');
+      expect(repo.items.length, 1);
+      expect(calls, contains('DELETE /api/notifications/n-2'));
+
+      await repo.clearAll();
+      expect(repo.items, isEmpty);
+      expect(calls, contains('DELETE /api/notifications'));
+    });
+
+    test('Preferensi pengingat harian mengirim PATCH /api/users/me/preferences', () async {
+      SharedPreferences.setMockInitialValues({'kilas_auth_token': 'jwt-token'});
+      Map<String, dynamic>? sentBody;
+
+      final ok = await UserApiService.updateDailyReminderPreference(
+        false,
+        client: MockClient((request) async {
+          expect(request.method, 'PATCH');
+          expect(request.url.path, '/api/users/me/preferences');
+          sentBody = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response('{"success":true,"data":{}}', 200);
+        }),
+      );
+
+      expect(ok, isTrue);
+      expect(sentBody?['pengingat_aktif'], isFalse);
+      expect(sentBody?['dailyReminderEnabled'], isFalse);
+    });
+  });
+
+  group('FR-C2, FR-C3, FR-C4: Draft Offline, Edit, Hapus, & Auto-Sync', () {
+    test('Isolasi user, persistensi media lokal, edit tanpa duplikasi, dan guard hapus saat mengunggah', () async {
+      SharedPreferences.setMockInitialValues({});
+      final tempRoot = await Directory.systemTemp.createTemp('kilas_draft_test_');
+      addTearDown(() async {
+        if (await tempRoot.exists()) {
+          await tempRoot.delete(recursive: true);
+        }
+      });
+
+      final sourceImage = File('${tempRoot.path}/picked.jpg');
+      await sourceImage.writeAsBytes([1, 2, 3, 4]);
+
+      final repo = DraftRepository.forTesting(
+        docsDirProvider: () async => tempRoot,
+        copyMediaFiles: true,
+      );
+      await repo.init();
+      repo.setCurrentUser('user-a');
+
+      final saved = await repo.saveDraft(
+        DraftModel(
+          id: 'draft-1',
+          userId: 'user-a',
+          title: 'Lampu Jalan Mati',
+          description: 'Dekat gerbang lama UNAND',
+          selectedCategory: 'Kondisi Kampus',
+          mediaPaths: [sourceImage.path],
+          latitude: -0.9142,
+          longitude: 100.4608,
+          createdAt: DateTime(2026, 12, 9),
+          updatedAt: DateTime(2026, 12, 9),
+        ),
+      );
+
+      expect(repo.draftCount, 1);
+      expect(saved.mediaTypes, ['image']);
+      expect(saved.mediaPaths.single, isNot(sourceImage.path));
+      expect(File(saved.mediaPaths.single).existsSync(), isTrue);
+
+      // Isolasi akun: user-b tidak boleh melihat draft milik user-a
+      repo.setCurrentUser('user-b');
+      expect(repo.draftCount, 0);
+      repo.setCurrentUser('user-a');
+      expect(repo.draftCount, 1);
+
+      // Edit draft tanpa duplikasi dan status di-reset ke menunggu
+      await repo.updateStatus('draft-1', DraftStatus.gagal, errorMessage: 'Timeout');
+      final edited = await repo.updateDraft(
+        saved.copyWith(title: 'Lampu Jalan Mati Total'),
+      );
+      expect(repo.draftCount, 1);
+      expect(edited.title, 'Lampu Jalan Mati Total');
+      expect(edited.status, DraftStatus.menunggu);
+      expect(edited.errorMessage, isNull);
+
+      // Guard hapus saat status mengunggah
+      await repo.updateStatus('draft-1', DraftStatus.mengunggah);
+      final deletedWhileUploading = await repo.deleteDraft('draft-1');
+      expect(deletedWhileUploading, isFalse);
+      expect(repo.draftCount, 1);
+
+      // Setelah status menunggu, delete menghapus draft & file media salinan
+      await repo.updateStatus('draft-1', DraftStatus.menunggu);
+      final deleted = await repo.deleteDraft('draft-1');
+      expect(deleted, isTrue);
+      expect(repo.draftCount, 0);
+      expect(File(saved.mediaPaths.single).existsSync(), isFalse);
+    });
+
+    test('Auto-sync hanya memproses status Menunggu dan tidak terjebak infinite retry loop saat gagal', () async {
+      SharedPreferences.setMockInitialValues({'kilas_auth_token': 'jwt-token'});
+      await AuthSessionService.saveSession(
+        identifier: 'test@gmail.com',
+        token: 'jwt-token',
+        userData: {'user_id': 'user-a', 'email': 'test@gmail.com', 'username': 'test', 'nama': 'Test'},
+      );
+
+      final repo = DraftRepository.forTesting(copyMediaFiles: false);
+      await repo.init();
+      repo.setCurrentUser('user-a');
+
+      await repo.saveDraft(
+        DraftModel(
+          id: 'd-ok',
+          userId: 'user-a',
+          title: 'Jalan Berlubang',
+          description: 'Dekat bundaran fakultas teknik',
+          mediaPaths: ['/tmp/foto.jpg'],
+          latitude: -0.9142,
+          longitude: 100.4608,
+          createdAt: DateTime(2026, 12, 9),
+          updatedAt: DateTime(2026, 12, 9),
+        ),
+      );
+      await repo.saveDraft(
+        DraftModel(
+          id: 'd-fail',
+          userId: 'user-a',
+          title: 'Di Luar Kampus',
+          description: 'Koordinat berada di luar batas kampus',
+          mediaPaths: ['/tmp/foto2.jpg'],
+          latitude: -0.9500,
+          longitude: 100.3500,
+          createdAt: DateTime(2026, 12, 9),
+          updatedAt: DateTime(2026, 12, 9),
+        ),
+      );
+
+      int failAttempts = 0;
+      final syncService = DraftSyncService.forTesting(
+        draftRepository: repo,
+        connectivityChecker: () async => true,
+        verifyLocalMedia: false,
+        uploader: (draft) async {
+          if (draft.id == 'd-fail') {
+            failAttempts++;
+            throw const ReportException('Lokasi berada di luar radius kampus UNAND');
+          }
+          return _sampleReport('created-1');
+        },
+      );
+
+      final firstRun = await syncService.syncPendingDrafts();
+      expect(firstRun.uploaded, 1);
+      expect(firstRun.failed, 1);
+      expect(repo.draftCount, 1);
+      expect(repo.getDraft('d-fail')?.status, DraftStatus.gagal);
+      expect(repo.getDraft('d-fail')?.errorMessage, contains('luar radius'));
+
+      // Panggil auto-sync lagi -> draft gagal TIDAK dicoba ulang otomatis (no infinite loop)
+      final secondRun = await syncService.syncPendingDrafts();
+      expect(secondRun.uploaded, 0);
+      expect(secondRun.failed, 0);
+      expect(failAttempts, 1);
+    });
+  });
+
+  group('FR-C5: Riwayat Aktivitas Pribadi', () {
+    test('Memetakan semua 5 jenis actionType dari backend', () {
+      final codes = [
+        ('CREATE_REPORT', ActivityActionType.buatLaporan),
+        ('UPDATE_REPORT', ActivityActionType.ubahLaporan),
+        ('DELETE_REPORT', ActivityActionType.hapusLaporan),
+        ('UPVOTE_REPORT', ActivityActionType.upvote),
+        ('BOOKMARK_REPORT', ActivityActionType.bookmark),
+      ];
+
+      for (final (code, expected) in codes) {
+        final item = ActivityLogItem.fromMap({
+          'id': 'act-$code',
+          'action_code': code,
+          'action_type': code,
+          'title': 'Aktivitas $code',
+          'description': 'Judul Laporan',
+          'timestamp': '2026-12-09T02:00:00Z',
+          'report_id': code == 'DELETE_REPORT' ? null : 'rep-1',
+        });
+        expect(item.actionType, expected);
+      }
+    });
+
+    test('getMyActivities mengirim filter type & tanggal dan mendukung hapus satuan/semua', () async {
+      SharedPreferences.setMockInitialValues({'kilas_auth_token': 'jwt-token'});
+      Uri? requestedUri;
+      final deletedPaths = <String>[];
+
+      final list = await UserApiService.getMyActivities(
+        type: 'UPVOTE_REPORT',
+        startDate: '2026-12-01',
+        endDate: '2026-12-09',
+        client: MockClient((request) async {
+          requestedUri = request.url;
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 'act-1',
+                  'action_code': 'UPVOTE_REPORT',
+                  'action_type': 'upvote',
+                  'title': 'Anda menyukai (upvote) laporan',
+                  'description': 'AC Ruang C204 Mati',
+                  'timestamp': '2026-12-09T02:00:00Z',
+                  'report_id': 'rep-1',
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+
+      expect(requestedUri?.queryParameters['type'], 'UPVOTE_REPORT');
+      expect(requestedUri?.queryParameters['startDate'], '2026-12-01');
+      expect(requestedUri?.queryParameters['endDate'], '2026-12-09');
+      expect(list.single.actionType, ActivityActionType.upvote);
+
+      await UserApiService.deleteMyActivity(
+        'act-1',
+        client: MockClient((request) async {
+          deletedPaths.add('${request.method} ${request.url.path}');
+          return http.Response('{"success":true,"data":{}}', 200);
+        }),
+      );
+      await UserApiService.clearMyActivities(
+        client: MockClient((request) async {
+          deletedPaths.add('${request.method} ${request.url.path}');
+          return http.Response('{"success":true,"data":{}}', 200);
+        }),
+      );
+
+      expect(deletedPaths, [
+        'DELETE /api/users/me/activities/act-1',
+        'DELETE /api/users/me/activities',
+      ]);
+    });
+  });
+}
+

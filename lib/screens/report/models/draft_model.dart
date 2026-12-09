@@ -1,6 +1,6 @@
 import '../../../widgets/home/video_player_box.dart';
 
-/// Status unggah draft laporan (FR-20 / FR-C2).
+/// Status unggah draft laporan (FR-C2).
 enum DraftStatus {
   /// Belum diunggah; menunggu dikirim (manual atau otomatis saat online).
   menunggu,
@@ -23,20 +23,32 @@ extension DraftStatusLabel on DraftStatus {
         return 'Gagal';
     }
   }
+
+  String get apiValue {
+    switch (this) {
+      case DraftStatus.menunggu:
+        return 'pending';
+      case DraftStatus.mengunggah:
+        return 'uploading';
+      case DraftStatus.gagal:
+        return 'failed';
+    }
+  }
 }
 
-/// Model data representasi draft laporan KILAS UNAND.
+/// Model data representasi draft laporan KILAS UNAND (FR-C2, FR-C3, FR-C4).
 ///
-/// Menyimpan kondisi parsial atau lengkap dari sebuah laporan yang sedang
-/// disusun pengguna sebelum dipublikasikan ke linimasa atau peta.
-/// Draft hanya disimpan di perangkat (tidak ada di database server).
+/// Menyimpan laporan secara offline di perangkat (terisolasi per [userId])
+/// beserta koordinat GPS dan salinan path media lokal sebelum diunggah ke server.
 class DraftModel {
-  const DraftModel({
+  DraftModel({
     required this.id,
+    this.userId = '',
     this.title,
     this.description,
     this.selectedCategory = 'Kondisi Kampus',
     this.mediaPaths = const [],
+    List<String>? mediaTypes,
     this.locationName,
     this.coordinates,
     this.latitude,
@@ -46,24 +58,33 @@ class DraftModel {
     this.retryCount = 0,
     required this.createdAt,
     required this.updatedAt,
-  });
+  }) : mediaTypes = mediaTypes ??
+            mediaPaths
+                .map((p) => isVideoMedia(p) ? 'video' : 'image')
+                .toList(growable: false);
 
   /// Identitas unik draft (misal: "draft-1718901234567").
   final String id;
 
-  /// Judul laporan yang belum selesai ditulis.
+  /// ID pemilik draft untuk mengisolasi draft per akun login.
+  final String userId;
+
+  /// Judul laporan.
   final String? title;
 
-  /// Deskripsi atau keterangan laporan yang belum selesai ditulis.
+  /// Deskripsi / caption laporan.
   final String? description;
 
   /// Kategori isu yang dipilih: 'Kondisi Kampus' atau 'Informasi Penting'.
   final String selectedCategory;
 
-  /// Path berkas media lokal (maks. 5, maks. 1 video), urut sesuai pilihan.
+  /// Path berkas media lokal permanen (maks. 5, maks. 1 video).
   final List<String> mediaPaths;
 
-  /// Nama lokasi hasil reverse geocoding saat draft disimpan (null jika gagal).
+  /// Jenis tiap media ('image' / 'video') sejajar dengan [mediaPaths].
+  final List<String> mediaTypes;
+
+  /// Nama lokasi hasil reverse geocoding saat draft disimpan (null jika offline).
   final String? locationName;
 
   /// Koordinat ringkas GPS (format: "lat, lng").
@@ -90,35 +111,49 @@ class DraftModel {
   /// Waktu terakhir draft diubah atau disimpan ulang.
   final DateTime updatedAt;
 
+  String get category => selectedCategory;
+  String? get caption => description;
+
   /// Membuat salinan instans draft dengan modifikasi beberapa atribut.
   DraftModel copyWith({
     String? id,
+    String? userId,
     String? title,
     String? description,
     String? selectedCategory,
     List<String>? mediaPaths,
+    List<String>? mediaTypes,
     String? locationName,
     String? coordinates,
     double? latitude,
     double? longitude,
     DraftStatus? status,
     String? errorMessage,
+    bool clearErrorMessage = false,
     int? retryCount,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
+    final nextPaths = mediaPaths ?? this.mediaPaths;
+    final nextTypes = mediaTypes ??
+        (mediaPaths != null
+            ? nextPaths.map((p) => isVideoMedia(p) ? 'video' : 'image').toList()
+            : this.mediaTypes);
+
     return DraftModel(
       id: id ?? this.id,
+      userId: userId ?? this.userId,
       title: title ?? this.title,
       description: description ?? this.description,
       selectedCategory: selectedCategory ?? this.selectedCategory,
-      mediaPaths: mediaPaths ?? this.mediaPaths,
+      mediaPaths: nextPaths,
+      mediaTypes: nextTypes,
       locationName: locationName ?? this.locationName,
       coordinates: coordinates ?? this.coordinates,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       status: status ?? this.status,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage: clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
       retryCount: retryCount ?? this.retryCount,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -156,4 +191,78 @@ class DraftModel {
     ];
     return parts.join(' • ');
   }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'userId': userId,
+      'title': title,
+      'description': description,
+      'selectedCategory': selectedCategory,
+      'mediaPaths': mediaPaths,
+      'mediaTypes': mediaTypes,
+      'locationName': locationName,
+      'coordinates': coordinates,
+      'latitude': latitude,
+      'longitude': longitude,
+      'status': status.name,
+      'errorMessage': errorMessage,
+      'retryCount': retryCount,
+      'createdAt': createdAt.toIso8601String(),
+      'updatedAt': updatedAt.toIso8601String(),
+    };
+  }
+
+  Map<String, dynamic> toJson() => toMap();
+
+  factory DraftModel.fromMap(Map<String, dynamic> map) {
+    DraftStatus parseStatus(dynamic raw) {
+      final s = raw?.toString() ?? '';
+      switch (s) {
+        case 'mengunggah':
+        case 'uploading':
+          return DraftStatus.mengunggah;
+        case 'gagal':
+        case 'failed':
+          return DraftStatus.gagal;
+        default:
+          return DraftStatus.menunggu;
+      }
+    }
+
+    final paths = (map['mediaPaths'] as List?)
+            ?.map((e) => e.toString())
+            .where((p) => p.isNotEmpty)
+            .toList() ??
+        const <String>[];
+    final types = (map['mediaTypes'] as List?)
+        ?.map((e) => e.toString())
+        .toList();
+
+    return DraftModel(
+      id: (map['id'] ?? '').toString(),
+      userId: (map['userId'] ?? map['user_id'] ?? '').toString(),
+      title: map['title'] as String?,
+      description: map['description'] as String?,
+      selectedCategory:
+          (map['selectedCategory'] ?? map['category'] ?? 'Kondisi Kampus')
+              .toString(),
+      mediaPaths: paths,
+      mediaTypes: types,
+      locationName: map['locationName'] as String?,
+      coordinates: map['coordinates'] as String?,
+      latitude: (map['latitude'] as num?)?.toDouble(),
+      longitude: (map['longitude'] as num?)?.toDouble(),
+      status: parseStatus(map['status']),
+      errorMessage: map['errorMessage'] as String?,
+      retryCount: (map['retryCount'] as num?)?.toInt() ?? 0,
+      createdAt:
+          DateTime.tryParse(map['createdAt']?.toString() ?? '') ?? DateTime.now(),
+      updatedAt:
+          DateTime.tryParse(map['updatedAt']?.toString() ?? '') ?? DateTime.now(),
+    );
+  }
+
+  factory DraftModel.fromJson(Map<String, dynamic> json) =>
+      DraftModel.fromMap(json);
 }

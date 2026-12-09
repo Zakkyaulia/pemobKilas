@@ -74,20 +74,43 @@ class ActivityLogItem {
 
   /// Membuat [ActivityLogItem] dari Map / SQLite / JSON.
   factory ActivityLogItem.fromMap(Map<String, dynamic> map) {
-    ActivityActionType parseAction(String? typeStr) {
-      return ActivityActionType.values.firstWhere(
-        (e) => e.name == typeStr,
-        orElse: () => ActivityActionType.buatLaporan,
-      );
+    ActivityActionType parseAction(dynamic raw) {
+      final normalized = (raw ?? '').toString().trim().toLowerCase();
+      switch (normalized) {
+        case 'buatlaporan':
+        case 'buat_laporan':
+        case 'create_report':
+          return ActivityActionType.buatLaporan;
+        case 'ubahlaporan':
+        case 'ubah_laporan':
+        case 'update_report':
+          return ActivityActionType.ubahLaporan;
+        case 'hapuslaporan':
+        case 'hapus_laporan':
+        case 'delete_report':
+          return ActivityActionType.hapusLaporan;
+        case 'upvote':
+        case 'upvote_laporan':
+        case 'upvote_report':
+          return ActivityActionType.upvote;
+        case 'bookmark':
+        case 'bookmark_laporan':
+        case 'bookmark_report':
+          return ActivityActionType.bookmark;
+        default:
+          return ActivityActionType.buatLaporan;
+      }
     }
 
     return ActivityLogItem(
       id: (map['id'] ?? '').toString(),
-      actionType: parseAction(map['action_type'] ?? map['actionType']),
+      actionType: parseAction(
+        map['action_code'] ?? map['action_type'] ?? map['actionType'],
+      ),
       title: (map['title'] ?? '').toString(),
       description: (map['description'] ?? '').toString(),
       timestamp: DateTime.tryParse(map['timestamp']?.toString() ?? '') ?? DateTime.now(),
-      reportId: map['report_id'] ?? map['reportId'],
+      reportId: (map['report_id'] ?? map['reportId'])?.toString(),
     );
   }
 

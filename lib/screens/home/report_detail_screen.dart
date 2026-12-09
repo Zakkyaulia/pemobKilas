@@ -184,14 +184,14 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
     });
     ReportRepository.instance.syncBookmark(updated.id, isBookmarked);
 
-    UserProfileRepository.instance.addActivity(
-      actionType: ActivityActionType.bookmark,
-      title: isBookmarked ? 'Menyimpan ke Bookmark' : 'Menghapus Bookmark',
-      description: isBookmarked
-          ? 'Menyimpan laporan "${updated.title ?? "Laporan Kampus"}"'
-          : 'Menghapus laporan "${updated.title ?? "Laporan Kampus"}" dari koleksi',
-      reportId: updated.id,
-    );
+    if (isBookmarked) {
+      UserProfileRepository.instance.addActivity(
+        actionType: ActivityActionType.bookmark,
+        title: 'Anda menyimpan laporan ke bookmark',
+        description: updated.title ?? 'Laporan Kampus',
+        reportId: updated.id,
+      );
+    }
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()

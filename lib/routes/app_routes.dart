@@ -6,7 +6,7 @@ import '../screens/home/report_detail_screen.dart';
 import '../screens/main_screen.dart';
 import '../services/report_api_service.dart';
 
-/// Konfigurasi rute navigasi aplikasi KILAS untuk deep-link & push notification.
+/// Konfigurasi rute navigasi aplikasi KILAS untuk deep-link & notifikasi in-app.
 class AppRoutes {
   AppRoutes._();
 
@@ -51,7 +51,7 @@ class AppRoutes {
 }
 
 /// Layar perantara untuk membuka [ReportDetailScreen] dari ID laporan
-/// yang dibawa payload data notifikasi FCM.
+/// yang dibawa oleh item notifikasi atau riwayat aktivitas.
 class _ReportDetailByIdScreen extends StatefulWidget {
   const _ReportDetailByIdScreen({required this.reportId});
 
@@ -114,9 +114,16 @@ class _ReportDetailByIdScreenState extends State<_ReportDetailByIdScreen> {
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text(
-              'Laporan dengan id "${widget.reportId}" tidak ditemukan pada data aplikasi.',
-              textAlign: TextAlign.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.article_outlined, size: 56, color: Colors.grey),
+                const SizedBox(height: 12),
+                const Text(
+                  'Laporan ini sudah tidak tersedia atau telah dihapus.',
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ),
           ),
         ),

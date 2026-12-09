@@ -8,8 +8,6 @@ import '../../../theme/home_text_styles.dart';
 import '../../home/data/report_repository.dart';
 import '../../home/models/report_model.dart';
 import '../all_bookmarks_screen.dart';
-import '../data/user_profile_repository.dart';
-import '../models/user_profile_model.dart';
 import '../../home/report_detail_screen.dart';
 
 /// Tab tampilan Koleksi Bookmark berbentuk Grid di Profil (FR-10).
@@ -30,12 +28,6 @@ class ProfileBookmarksTab extends StatefulWidget {
 class _ProfileBookmarksTabState extends State<ProfileBookmarksTab> {
   void _removeBookmark(ReportModel report) {
     ReportRepository.instance.syncBookmark(report.id, false);
-    UserProfileRepository.instance.addActivity(
-      actionType: ActivityActionType.bookmark,
-      title: 'Menghapus Bookmark',
-      description: report.title ?? 'Laporan dihapus dari bookmark',
-      reportId: report.id,
-    );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(

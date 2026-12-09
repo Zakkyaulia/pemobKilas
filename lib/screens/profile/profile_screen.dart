@@ -60,6 +60,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await Future.wait([
       UserProfileRepository.instance.fetchProfileFromBackend(),
       UserProfileRepository.instance.fetchMyStats(),
+      UserProfileRepository.instance.fetchMyActivities(),
       ReportRepository.instance.fetchBookmarks(),
     ]);
   }

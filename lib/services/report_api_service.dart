@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../config/app_config.dart';
 import '../screens/home/models/report_model.dart';
@@ -12,7 +15,8 @@ import 'auth_session_service.dart';
 /// Exception yang dilempar saat request API laporan gagal.
 class ReportException implements Exception {
   final String message;
-  const ReportException(this.message);
+  final bool isNetworkError;
+  const ReportException(this.message, {this.isNetworkError = false});
 
   @override
   String toString() => message;
@@ -34,6 +38,65 @@ class ReportPage {
 /// Service layer HTTP untuk berinteraksi dengan REST API backend KILAS (`/api/reports`).
 abstract final class ReportApiService {
   static String get _baseUrl => AppConfig.baseUrl;
+
+  /// MIME type & ekstensi media berdasarkan ekstensi path, mimeHint, atau magic bytes.
+  static ({MediaType? mediaType, String ext}) _detectMediaInfo(
+    String path,
+    List<int>? bytes, {
+    String? mimeHint,
+  }) {
+    final hint = (mimeHint ?? '').toLowerCase();
+    if (hint == 'image/png') {
+      return (mediaType: MediaType('image', 'png'), ext: '.png');
+    }
+    if (hint == 'image/webp') {
+      return (mediaType: MediaType('image', 'webp'), ext: '.webp');
+    }
+    if (hint == 'image/jpeg' || hint == 'image/jpg') {
+      return (mediaType: MediaType('image', 'jpeg'), ext: '.jpg');
+    }
+    if (hint == 'video/mp4') {
+      return (mediaType: MediaType('video', 'mp4'), ext: '.mp4');
+    }
+    if (hint == 'video/quicktime') {
+      return (mediaType: MediaType('video', 'quicktime'), ext: '.mov');
+    }
+
+    if (bytes != null && bytes.length >= 12) {
+      if (bytes[0] == 0x89 &&
+          bytes[1] == 0x50 &&
+          bytes[2] == 0x4E &&
+          bytes[3] == 0x47) {
+        return (mediaType: MediaType('image', 'png'), ext: '.png');
+      }
+      if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
+        return (mediaType: MediaType('image', 'jpeg'), ext: '.jpg');
+      }
+      if (bytes[0] == 0x52 &&
+          bytes[1] == 0x49 &&
+          bytes[2] == 0x46 &&
+          bytes[3] == 0x46 &&
+          bytes[8] == 0x57 &&
+          bytes[9] == 0x45 &&
+          bytes[10] == 0x42 &&
+          bytes[11] == 0x50) {
+        return (mediaType: MediaType('image', 'webp'), ext: '.webp');
+      }
+      if (bytes[4] == 0x66 &&
+          bytes[5] == 0x74 &&
+          bytes[6] == 0x79 &&
+          bytes[7] == 0x70) {
+        final isQt = bytes[8] == 0x71 && bytes[9] == 0x74;
+        return isQt
+            ? (mediaType: MediaType('video', 'quicktime'), ext: '.mov')
+            : (mediaType: MediaType('video', 'mp4'), ext: '.mp4');
+      }
+    }
+
+    final fromPath = _mediaTypeOf(path);
+    final ext = path.contains('.') ? '.${path.split('.').last.toLowerCase()}' : '.jpg';
+    return (mediaType: fromPath ?? MediaType('image', 'jpeg'), ext: ext);
+  }
 
   /// MIME type media berdasarkan ekstensi file (sesuai yang diterima backend).
   static MediaType? _mediaTypeOf(String path) {
@@ -246,9 +309,34 @@ abstract final class ReportApiService {
       request.fields['location_name'] = locationName;
     }
 
-    // Tambah berkas media
-    for (final path in mediaPaths) {
-      if (File(path).existsSync()) {
+    // Tambah berkas media (Web menggunakan bytes dari XFile agar tidak memanggil dart:io File)
+    for (int i = 0; i < mediaPaths.length; i++) {
+      final path = mediaPaths[i];
+      if (kIsWeb) {
+        try {
+          final xfile = XFile(path);
+          final bytes = await xfile.readAsBytes();
+          if (bytes.isEmpty) continue;
+          final info = _detectMediaInfo(
+            path,
+            bytes,
+            mimeHint: xfile.mimeType,
+          );
+          request.files.add(
+            http.MultipartFile.fromBytes(
+              'media',
+              bytes,
+              filename:
+                  'media_${DateTime.now().millisecondsSinceEpoch}_$i${info.ext}',
+              contentType: info.mediaType,
+            ),
+          );
+        } catch (e) {
+          throw ReportException(
+            'Berkas media tidak dapat dibaca ($e). Pilih ulang media lalu coba lagi.',
+          );
+        }
+      } else if (File(path).existsSync()) {
         // Wajib kirim content type: tanpa ini http mengirim application/octet-stream
         // dan backend menolak file (Format file tidak didukung).
         request.files.add(
@@ -259,6 +347,12 @@ abstract final class ReportApiService {
           ),
         );
       }
+    }
+
+    if (mediaPaths.isNotEmpty && request.files.isEmpty) {
+      throw const ReportException(
+        'Berkas media tidak ditemukan di perangkat. Silakan pilih ulang media.',
+      );
     }
 
     try {
@@ -273,6 +367,21 @@ abstract final class ReportApiService {
       return ReportModel.fromMap(body['data'] as Map<String, dynamic>);
     } on ReportException {
       rethrow;
+    } on SocketException {
+      throw const ReportException(
+        'Tidak ada koneksi internet. Periksa jaringan Anda lalu coba lagi.',
+        isNetworkError: true,
+      );
+    } on TimeoutException {
+      throw const ReportException(
+        'Koneksi ke server timeout saat mengunggah laporan.',
+        isNetworkError: true,
+      );
+    } on http.ClientException {
+      throw const ReportException(
+        'Gagal terhubung ke server. Periksa koneksi internet Anda.',
+        isNetworkError: true,
+      );
     } catch (e) {
       throw ReportException('Gagal mengirim laporan ke server: $e');
     }

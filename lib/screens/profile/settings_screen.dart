@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
+import '../../main.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_theme_controller.dart';
@@ -294,8 +295,18 @@ class _ReminderTile extends StatelessWidget {
           trailing: Switch.adaptive(
             value: profile.pengingatAktif,
             activeTrackColor: HomeColors.primaryContainer,
-            onChanged: (val) {
-              UserProfileRepository.instance.togglePengingatHarian(val);
+            onChanged: (val) async {
+              final ok = await UserProfileRepository.instance
+                  .togglePengingatHarian(val);
+              if (!ok && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                        'Gagal menyimpan pengaturan pengingat ke server.'),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
             },
           ),
         );
@@ -461,8 +472,10 @@ class _LogoutButton extends StatelessWidget {
               ),
               onPressed: () async {
                 Navigator.of(dialogCtx).pop();
-                // Hapus sesi login lokal via SharedPreferences
+                // Hapus sesi login lokal & reset state repositori (termasuk token FCM perangkat)
+                await notificationService.resetSession();
                 await AuthSessionService.clearSession();
+                UserProfileRepository.instance.resetOnLogout();
 
                 // Navigasi ke LoginScreen & bersihkan riwayat stack
                 if (!context.mounted) return;

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/app_config.dart';
 import '../screens/profile/data/campus_users_data.dart';
+import '../screens/profile/models/user_profile_model.dart';
 import 'auth_session_service.dart';
 
 /// Hasil pencarian detail user via [UserApiService.getUserByUsername].
@@ -148,6 +149,131 @@ abstract final class UserApiService {
       return const UserLookupNetworkError(
         'Tidak dapat memuat profil. Periksa koneksi lalu coba lagi.',
       );
+    }
+  }
+
+  /// Memperbarui preferensi pengingat harian ke `PATCH /api/users/me/preferences` (FR-C1).
+  static Future<bool> updateDailyReminderPreference(
+    bool enabled, {
+    http.Client? client,
+  }) async {
+    final token = await AuthSessionService.getToken();
+    if (token == null || token.isEmpty) return false;
+
+    final uri = Uri.parse('${AppConfig.baseUrl}/api/users/me/preferences');
+    final headers = <String, String>{
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+    final body = jsonEncode({
+      'pengingat_aktif': enabled,
+      'dailyReminderEnabled': enabled,
+    });
+
+    try {
+      final response = await (client?.patch ?? http.patch)(
+        uri,
+        headers: headers,
+        body: body,
+      ).timeout(AppConfig.requestTimeout);
+
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Mengambil riwayat aktivitas pribadi dari `GET /api/users/me/activities` (FR-C5).
+  static Future<List<ActivityLogItem>> getMyActivities({
+    String? type,
+    String? startDate,
+    String? endDate,
+    http.Client? client,
+  }) async {
+    final token = await AuthSessionService.getToken();
+    if (token == null || token.isEmpty) return [];
+
+    final queryParams = <String, String>{};
+    if (type != null && type.isNotEmpty) queryParams['type'] = type;
+    if (startDate != null && startDate.isNotEmpty) {
+      queryParams['startDate'] = startDate;
+    }
+    if (endDate != null && endDate.isNotEmpty) {
+      queryParams['endDate'] = endDate;
+    }
+
+    final uri = Uri.parse('${AppConfig.baseUrl}/api/users/me/activities').replace(
+      queryParameters: queryParams.isEmpty ? null : queryParams,
+    );
+
+    try {
+      final response = await (client?.get ?? http.get)(
+        uri,
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      ).timeout(AppConfig.requestTimeout);
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw const UserApiException('Gagal memuat riwayat aktivitas.');
+      }
+
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = body['data'];
+      if (data is! List) return [];
+      return data
+          .whereType<Map<String, dynamic>>()
+          .map(ActivityLogItem.fromMap)
+          .toList();
+    } on UserApiException {
+      rethrow;
+    } catch (_) {
+      throw const UserApiException(
+        'Tidak dapat memuat riwayat aktivitas. Periksa koneksi Anda.',
+      );
+    }
+  }
+
+  /// Menghapus satu entri riwayat aktivitas (`DELETE /api/users/me/activities/:id`).
+  static Future<void> deleteMyActivity(
+    String id, {
+    http.Client? client,
+  }) async {
+    final token = await AuthSessionService.getToken();
+    if (token == null || token.isEmpty) return;
+
+    final uri = Uri.parse('${AppConfig.baseUrl}/api/users/me/activities/$id');
+    final response = await (client?.delete ?? http.delete)(
+      uri,
+      headers: {
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    ).timeout(AppConfig.requestTimeout);
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw const UserApiException('Gagal menghapus riwayat aktivitas.');
+    }
+  }
+
+  /// Menghapus seluruh riwayat aktivitas pribadi (`DELETE /api/users/me/activities`).
+  static Future<void> clearMyActivities({http.Client? client}) async {
+    final token = await AuthSessionService.getToken();
+    if (token == null || token.isEmpty) return;
+
+    final uri = Uri.parse('${AppConfig.baseUrl}/api/users/me/activities');
+    final response = await (client?.delete ?? http.delete)(
+      uri,
+      headers: {
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    ).timeout(AppConfig.requestTimeout);
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw const UserApiException('Gagal mengosongkan riwayat aktivitas.');
     }
   }
 }
