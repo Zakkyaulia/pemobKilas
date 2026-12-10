@@ -7,7 +7,7 @@
     <application
         android:label="pemob_Kilas"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/launcher_icon"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
@@ -42,10 +42,15 @@
             android:value="true" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@mipmap/ic_launcher" />
+            android:resource="@drawable/ic_stat_kilas" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
-            android:resource="@android:color/holo_green_dark" />
+            android:resource="@color/kilas_blue" />
+        <!-- Channel berprioritas tinggi agar notifikasi FCM tampil sebagai pop-up (heads-up).
+             Channel dibuat oleh NotificationService saat aplikasi dijalankan. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="kilas_notifikasi" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

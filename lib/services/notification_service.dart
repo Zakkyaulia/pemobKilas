@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -41,7 +42,26 @@ class NotificationService with WidgetsBindingObserver {
   StreamSubscription<String>? _registrationSubscription;
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
   StreamSubscription<RemoteMessage>? _openedAppSubscription;
-  RemoteMessage? _pendingInitialMessage;
+
+  /// Data notifikasi yang membuka aplikasi dari keadaan tertutup; diproses
+  /// setelah SplashScreen selesai (lihat [consumePendingMessage]).
+  Map<String, dynamic>? _pendingTapData;
+
+  /// Notifikasi sistem lokal, dipakai untuk menampilkan pesan FCM sebagai
+  /// pop-up (heads-up) saat aplikasi sedang terbuka.
+  final FlutterLocalNotificationsPlugin _localNotifications =
+      FlutterLocalNotificationsPlugin();
+  bool _localNotificationsReady = false;
+
+  /// Channel berprioritas tinggi agar notifikasi tampil sebagai pop-up.
+  /// ID ini sama dengan `default_notification_channel_id` di AndroidManifest
+  /// dan `channelId` yang dikirim backend.
+  static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
+    'kilas_notifikasi',
+    'Notifikasi KILAS',
+    description: 'Pengingat harian dan pemberitahuan laporan KILAS.',
+    importance: Importance.high,
+  );
 
   Timer? _pollingTimer;
   bool _initialized = false;
@@ -59,11 +79,88 @@ class NotificationService with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
 
     if (_supportsFcm) {
+      await _initLocalNotifications();
       await _initFcm();
     }
 
     _startPolling();
     await refreshNow(showNewBanner: false);
+  }
+
+  /// Menyiapkan notifikasi lokal dan channel berprioritas tinggi.
+  Future<void> _initLocalNotifications() async {
+    try {
+      await _localNotifications.initialize(
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings('@drawable/ic_stat_kilas'),
+        ),
+        onDidReceiveNotificationResponse: (response) =>
+            _handleTapData(_decodePayload(response.payload)),
+      );
+
+      await _localNotifications
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >()
+          ?.createNotificationChannel(_channel);
+
+      // Aplikasi dibuka dari notifikasi lokal saat aplikasi sudah tertutup.
+      final launchDetails = await _localNotifications
+          .getNotificationAppLaunchDetails();
+      if (launchDetails?.didNotificationLaunchApp ?? false) {
+        final data = _decodePayload(
+          launchDetails?.notificationResponse?.payload,
+        );
+        if (data.isNotEmpty) _pendingTapData = data;
+      }
+
+      _localNotificationsReady = true;
+    } catch (error) {
+      debugPrint('Notifikasi lokal tidak tersedia: $error');
+    }
+  }
+
+  Map<String, dynamic> _decodePayload(String? payload) {
+    if (payload == null || payload.isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(payload);
+      return decoded is Map<String, dynamic> ? decoded : const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Menampilkan pesan FCM sebagai notifikasi sistem (pop-up di atas layar).
+  /// Mengembalikan false jika notifikasi lokal tidak tersedia.
+  Future<bool> _showSystemNotification(RemoteMessage message) async {
+    final notification = message.notification;
+    if (!_localNotificationsReady || notification == null) return false;
+
+    try {
+      await _localNotifications.show(
+        id: (message.messageId ?? DateTime.now().toIso8601String()).hashCode &
+            0x7fffffff,
+        title: notification.title,
+        body: notification.body,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channel.id,
+            _channel.name,
+            channelDescription: _channel.description,
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: '@drawable/ic_stat_kilas',
+            color: const Color(0xFF0048D4),
+            styleInformation: BigTextStyleInformation(notification.body ?? ''),
+          ),
+        ),
+        payload: jsonEncode(message.data),
+      );
+      return true;
+    } catch (error) {
+      debugPrint('Gagal menampilkan notifikasi sistem: $error');
+      return false;
+    }
   }
 
   Future<void> _initFcm() async {
@@ -140,7 +237,13 @@ class NotificationService with WidgetsBindingObserver {
       debugPrint('Pesan foreground: ${message.messageId}');
       debugPrint('Data pesan: ${message.data}');
       _recordIncomingNotification(message);
-      _showFcmInAppBanner(message);
+      // Tampilkan sebagai pop-up notifikasi sistem seperti aplikasi pada
+      // umumnya; SnackBar hanya cadangan bila notifikasi lokal tidak tersedia.
+      unawaited(
+        _showSystemNotification(message).then((shown) {
+          if (!shown) _showFcmInAppBanner(message);
+        }),
+      );
       unawaited(refreshNow(showNewBanner: false));
     });
 
@@ -154,7 +257,7 @@ class NotificationService with WidgetsBindingObserver {
       final RemoteMessage? initialMessage = await messaging.getInitialMessage();
       if (initialMessage != null) {
         if (navigatorKey.currentState == null) {
-          _pendingInitialMessage = initialMessage;
+          _pendingTapData = initialMessage.data;
         } else {
           _handleMessageTap(initialMessage);
         }
@@ -166,10 +269,10 @@ class NotificationService with WidgetsBindingObserver {
 
   /// Menjalankan navigasi tertunda setelah SplashScreen selesai.
   void consumePendingMessage() {
-    final pending = _pendingInitialMessage;
+    final pending = _pendingTapData;
     if (pending == null) return;
-    _pendingInitialMessage = null;
-    _handleMessageTap(pending);
+    _pendingTapData = null;
+    _handleTapData(pending);
   }
 
   void _recordIncomingNotification(RemoteMessage message) {
@@ -202,6 +305,20 @@ class NotificationService with WidgetsBindingObserver {
 
     final title = message.notification?.title ?? 'Notifikasi baru';
     final targetId = message.data['reportId'] ?? message.data['itemId'];
+    final isDailyReminder = message.data['type'] == _dailyReminderType;
+
+    SnackBarAction? action;
+    if (isDailyReminder) {
+      action = SnackBarAction(
+        label: 'Buat Laporan',
+        onPressed: () => _handleMessageTap(message),
+      );
+    } else if (targetId != null) {
+      action = SnackBarAction(
+        label: 'Lihat',
+        onPressed: () => _handleMessageTap(message),
+      );
+    }
 
     ScaffoldMessenger.of(overlayContext)
       ..hideCurrentSnackBar()
@@ -210,20 +327,33 @@ class NotificationService with WidgetsBindingObserver {
           content: Text(title),
           duration: const Duration(seconds: 6),
           behavior: SnackBarBehavior.floating,
-          action: targetId == null
-              ? null
-              : SnackBarAction(
-                  label: 'Lihat',
-                  onPressed: () => _handleMessageTap(message),
-                ),
+          action: action,
         ),
       );
   }
 
-  void _handleMessageTap(RemoteMessage message) {
-    final String? type = message.data['type']?.toString();
-    final String? targetId =
-        (message.data['reportId'] ?? message.data['itemId'])?.toString();
+  void _handleMessageTap(RemoteMessage message) => _handleTapData(message.data);
+
+  /// Membaca payload data notifikasi (FCM maupun notifikasi lokal) lalu
+  /// berpindah ke layar yang sesuai.
+  void _handleTapData(Map<String, dynamic> data) {
+    if (data.isEmpty) return;
+
+    // Aplikasi masih di SplashScreen: tunda sampai MainScreen siap.
+    if (navigatorKey.currentState == null) {
+      _pendingTapData = data;
+      return;
+    }
+
+    final String? type = data['type']?.toString();
+
+    // FR-B7: pengingat harian "Belum melapor hari ini" membuka layar buat laporan.
+    if (type == _dailyReminderType) {
+      unawaited(_openCreateReport());
+      return;
+    }
+
+    final String? targetId = (data['reportId'] ?? data['itemId'])?.toString();
 
     const supportedTypes = {'upvote_milestone', 'report_detail', 'detail'};
 
@@ -237,7 +367,29 @@ class NotificationService with WidgetsBindingObserver {
       return;
     }
 
-    debugPrint('Notifikasi tanpa data navigasi: ${message.data}');
+    debugPrint('Notifikasi tanpa data navigasi: $data');
+  }
+
+  static const String _dailyReminderType = 'pengingat_harian';
+
+  /// Membuka layar buat laporan, kecuali layar tersebut sudah terbuka.
+  /// Notifikasi lama di bilah notifikasi bisa ditekan setelah logout; tanpa
+  /// sesi, aplikasi cukup dibuka seperti biasa (layar login).
+  Future<void> _openCreateReport() async {
+    final token = await AuthSessionService.getToken();
+    if (token == null || token.isEmpty) return;
+
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) return;
+
+    var alreadyOpen = false;
+    navigator.popUntil((route) {
+      alreadyOpen = route.settings.name == AppRoutes.createReport;
+      return true; // hanya memeriksa rute teratas, tidak menutup apa pun
+    });
+    if (alreadyOpen) return;
+
+    navigator.pushNamed(AppRoutes.createReport);
   }
 
   void _startPolling() {

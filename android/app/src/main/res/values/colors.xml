@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Biru utama logo KILAS, dipakai sebagai warna aksen notifikasi. -->
+    <color name="kilas_blue">#0048D4</color>
+</resources>

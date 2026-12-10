@@ -4,6 +4,7 @@ import '../screens/home/data/report_repository.dart';
 import '../screens/home/models/report_model.dart';
 import '../screens/home/report_detail_screen.dart';
 import '../screens/main_screen.dart';
+import '../screens/report/create_report_screen.dart';
 import '../services/report_api_service.dart';
 
 /// Konfigurasi rute navigasi aplikasi KILAS untuk deep-link & notifikasi in-app.
@@ -13,11 +14,20 @@ class AppRoutes {
   static const String home = '/home';
   static const String detail = '/detail';
 
+  /// Layar buat laporan; tujuan notifikasi pengingat harian (FR-B7).
+  static const String createReport = '/report/create';
+
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
       case home:
         return MaterialPageRoute<void>(
           builder: (_) => const MainScreen(),
+          settings: settings,
+        );
+
+      case createReport:
+        return MaterialPageRoute<void>(
+          builder: (_) => const CreateReportScreen(),
           settings: settings,
         );
 

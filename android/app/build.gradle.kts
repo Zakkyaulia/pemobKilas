@@ -9,10 +9,14 @@ plugins {
 
 android {
     namespace = "com.example.pemob_kilas"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 (androidx.core 1.19) mensyaratkan compileSdk >= 37.
+    // targetSdk tetap mengikuti Flutter, jadi perilaku runtime aplikasi tidak berubah.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // Dibutuhkan flutter_local_notifications (notifikasi pop-up/heads-up).
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -49,4 +53,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

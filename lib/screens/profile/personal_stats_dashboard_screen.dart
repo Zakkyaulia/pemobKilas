@@ -235,9 +235,26 @@ class _PersonalStatsDashboardScreenState
                             padding: EdgeInsets.only(bottom: 12),
                             child: LinearProgressIndicator(minHeight: 2),
                           ),
-                        if (!repo.isLoadingStats && allTimeReportsCount == 0)
+                        // FR-B6: gagal memuat dan belum pernah ada data dari backend.
+                        // Jangan tampilkan angka tebakan atau keadaan "belum ada laporan".
+                        if (!repo.isLoadingStats &&
+                            repo.statsError != null &&
+                            !repo.hasLoadedStats)
+                          _buildStatsErrorState(
+                            context,
+                            isDark,
+                            repo.statsError!,
+                          )
+                        else if (!repo.isLoadingStats &&
+                            allTimeReportsCount == 0)
                           _buildNewUserEmptyState(context, isDark)
                         else ...[
+                          // Data periode ini gagal diperbarui, tetapi daftar laporan
+                          // dari backend sudah ada: beri tahu angka mungkin belum terbaru.
+                          if (!repo.isLoadingStats &&
+                              repo.statsError != null &&
+                              backendStats == null)
+                            _buildStatsStaleBanner(context, repo.statsError!),
                           // 1. Selector Periode Waktu
                           _buildPeriodSelector(context, isDark),
 
@@ -482,6 +499,113 @@ class _PersonalStatsDashboardScreenState
   // ═════════════════════════════════════════════════════════════════════════
   // Komponen Sub-Widgets
   // ═════════════════════════════════════════════════════════════════════════
+
+  /// Ditampilkan saat statistik belum pernah berhasil dimuat dari backend.
+  Widget _buildStatsErrorState(
+    BuildContext context,
+    bool isDark,
+    String message,
+  ) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
+      decoration: BoxDecoration(
+        color: AppPalette.surface(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppPalette.divider(context), width: 1),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFFDC2626).withValues(alpha: 0.15)
+                  : const Color(0xFFFEF2F2),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.cloud_off_rounded,
+              color: Color(0xFFDC2626),
+              size: 28,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: HomeTextStyles.bodyMd.copyWith(
+              color: AppPalette.textPrimary(context),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Statistik belum bisa ditampilkan. Periksa koneksi, lalu coba lagi.',
+            textAlign: TextAlign.center,
+            style: HomeTextStyles.bodySm.copyWith(
+              color: AppPalette.textSecondary(context),
+            ),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton.icon(
+              onPressed: _refreshStats,
+              style: FilledButton.styleFrom(
+                backgroundColor: HomeColors.primary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+              label: const Text(
+                'Coba lagi',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Banner kecil saat statistik periode terpilih gagal diperbarui.
+  Widget _buildStatsStaleBanner(BuildContext context, String message) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: const Color(0xFFFEF3C7),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.info_outline_rounded,
+                size: 18,
+                color: Color(0xFF92400E),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '$message Angka mungkin belum terbaru.',
+                  style: HomeTextStyles.bodySm.copyWith(
+                    color: const Color(0xFF92400E),
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _refreshStats,
+                child: const Text('Coba lagi'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _buildNewUserEmptyState(BuildContext context, bool isDark) {
     return Container(
