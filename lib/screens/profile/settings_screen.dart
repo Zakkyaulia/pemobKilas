@@ -12,6 +12,7 @@ import '../../theme/home_text_styles.dart';
 import '../../services/auth_session_service.dart';
 import '../auth/login_screen.dart';
 import 'data/user_profile_repository.dart';
+import 'testing/testing_menu_screen.dart';
 
 /// Header bar height matching HomeScreen / ProfileScreen (64px).
 const double _kBarHeight = 64;
@@ -26,6 +27,7 @@ const double _kBlurSigma = 24;
 /// - Pengingat Laporan Harian (FR-18 / FR-B7)
 /// - Goyang HP untuk Buka Draft (FR-23 / FR-C5)
 /// - Mode Gelap / Terang
+/// - Menu Testing (uji notifikasi untuk demo)
 /// - Keluar dari Akun KILAS (FR-02)
 ///
 /// Desain menggunakan frosted-glass header bar yang identik
@@ -86,6 +88,27 @@ class SettingsScreen extends StatelessWidget {
                       iconColor: const Color(0xFF6366F1),
                       title: 'Syarat & Ketentuan',
                       subtitle: 'Aturan penggunaan layanan KILAS',
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 24),
+
+                // Grup 3: Alat uji untuk demo & pengembangan
+                _SectionLabel(label: 'TESTING'),
+                const SizedBox(height: AppSpacing.sm),
+                _SettingsGroup(
+                  children: [
+                    _InfoTile(
+                      icon: Icons.science_outlined,
+                      iconColor: HomeColors.primary,
+                      title: 'Menu Testing',
+                      subtitle: 'Uji notifikasi tanpa menunggu syaratnya',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const TestingMenuScreen(),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -368,16 +391,19 @@ class _InfoTile extends StatelessWidget {
     required this.iconColor,
     required this.title,
     required this.subtitle,
+    this.onTap,
   });
 
   final IconData icon;
   final Color iconColor;
   final String title;
   final String subtitle;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
+      onTap: onTap,
       contentPadding:
           const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: _SettingIcon(icon: icon, color: iconColor),

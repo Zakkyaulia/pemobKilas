@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 /// Konfirmasi aksi sendiri (buat/edit/hapus laporan) cukup ditampilkan
 /// sebagai snackbar, tidak disimpan sebagai notifikasi.
 enum NotifType {
-  /// Laporanmu mencapai milestone upvote: 5, 10, 25, 50, lalu setiap
-  /// kelipatan 50 (FR-11 / FR-A8). Di server: `upvote_milestone`.
+  /// Laporanmu mencapai milestone upvote: 25, 50, 100, lalu setiap
+  /// kelipatan 100 (FR-11 / FR-A8). Di server: `upvote_milestone`.
   upvote,
 
   /// Pengingat harian "Belum melapor hari ini" jam 16:00 WIB
@@ -14,9 +14,10 @@ enum NotifType {
   pengingat,
 }
 
-/// Milestone upvote yang memicu notifikasi: 5, 10, 25, 50, lalu kelipatan 50.
+/// Milestone upvote yang memicu notifikasi: 25, 50, 100, lalu kelipatan 100.
+/// Harus sama dengan `isMilestone` di backend (report.service.js).
 bool isUpvoteMilestone(int count) =>
-    count == 5 || count == 10 || count == 25 || (count >= 50 && count % 50 == 0);
+    count == 25 || count == 50 || (count >= 100 && count % 100 == 0);
 
 /// Model satu item notifikasi.
 class NotificationItem {
