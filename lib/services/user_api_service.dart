@@ -43,6 +43,39 @@ class UserApiException implements Exception {
 }
 
 abstract final class UserApiService {
+  static final http.Client _sharedClient = http.Client();
+
+  static http.Client _resolveClient(http.Client? client) =>
+      client ?? _sharedClient;
+
+  /// Memuat profil pengguna aktif dari `GET /api/auth/me` jika ada token.
+  /// Mengembalikan map data user, atau `null` bila belum login / gagal.
+  static Future<Map<String, dynamic>?> getCurrentUser({
+    http.Client? client,
+  }) async {
+    final token = await AuthSessionService.getToken();
+    if (token == null || token.isEmpty) return null;
+
+    final response = await _resolveClient(client).get(
+      Uri.parse('${AppConfig.baseUrl}/api/auth/me'),
+      headers: {
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    ).timeout(AppConfig.requestTimeout);
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = body['data'];
+      if (data is Map<String, dynamic>) {
+        return data['user'] is Map<String, dynamic>
+            ? data['user'] as Map<String, dynamic>
+            : data;
+      }
+    }
+    return null;
+  }
+
   /// Mencari pengguna berdasarkan username, nama, atau jurusan melalui backend Express.
   ///
   /// Mengembalikan list [CampusUserItem] dari database MySQL.
@@ -54,7 +87,7 @@ abstract final class UserApiService {
     final cleanQuery = query.trim();
     if (cleanQuery.isEmpty) return [];
     try {
-      final response = await (client?.get ?? http.get)(
+      final response = await _resolveClient(client).get(
         Uri.parse('${AppConfig.baseUrl}/api/users/search')
             .replace(queryParameters: {'q': cleanQuery}),
         headers: {'Accept': 'application/json'},
@@ -117,7 +150,7 @@ abstract final class UserApiService {
       };
 
       final uri = Uri.parse('${AppConfig.baseUrl}/api/users/$cleanUsername');
-      final response = await (client?.get ?? http.get)(
+      final response = await _resolveClient(client).get(
         uri,
         headers: headers,
       ).timeout(AppConfig.requestTimeout);
@@ -152,6 +185,31 @@ abstract final class UserApiService {
     }
   }
 
+  /// Statistik kontribusi pribadi dari `GET /api/users/me/stats` (FR-B6).
+  ///
+  /// Melempar [UserApiException] jika server menolak atau isinya tidak sesuai;
+  /// error jaringan diteruskan apa adanya.
+  static Future<Map<String, dynamic>> getMyStats(
+    String period, {
+    http.Client? client,
+  }) async {
+    final token = await AuthSessionService.getToken();
+    final response = await _resolveClient(client).get(
+      Uri.parse('${AppConfig.baseUrl}/api/users/me/stats')
+          .replace(queryParameters: {'period': period}),
+      headers: {
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    ).timeout(AppConfig.requestTimeout);
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = (jsonDecode(response.body) as Map<String, dynamic>)['data'];
+      if (data is Map<String, dynamic>) return data;
+    }
+    throw const UserApiException('Gagal memuat statistik kontribusi.');
+  }
+
   /// Memperbarui preferensi pengingat harian ke `PATCH /api/users/me/preferences` (FR-C1).
   static Future<bool> updateDailyReminderPreference(
     bool enabled, {
@@ -172,7 +230,7 @@ abstract final class UserApiService {
     });
 
     try {
-      final response = await (client?.patch ?? http.patch)(
+      final response = await _resolveClient(client).patch(
         uri,
         headers: headers,
         body: body,
@@ -208,7 +266,7 @@ abstract final class UserApiService {
     );
 
     try {
-      final response = await (client?.get ?? http.get)(
+      final response = await _resolveClient(client).get(
         uri,
         headers: {
           'Accept': 'application/json',
@@ -245,7 +303,7 @@ abstract final class UserApiService {
     if (token == null || token.isEmpty) return;
 
     final uri = Uri.parse('${AppConfig.baseUrl}/api/users/me/activities/$id');
-    final response = await (client?.delete ?? http.delete)(
+    final response = await _resolveClient(client).delete(
       uri,
       headers: {
         'Accept': 'application/json',
@@ -264,7 +322,7 @@ abstract final class UserApiService {
     if (token == null || token.isEmpty) return;
 
     final uri = Uri.parse('${AppConfig.baseUrl}/api/users/me/activities');
-    final response = await (client?.delete ?? http.delete)(
+    final response = await _resolveClient(client).delete(
       uri,
       headers: {
         'Accept': 'application/json',

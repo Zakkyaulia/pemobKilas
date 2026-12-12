@@ -1,7 +1,8 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:geolocator/geolocator.dart';
 
 /// Status proses penguncian GPS.
@@ -171,7 +172,13 @@ class LocationService {
         }
       }
     } catch (e) {
-      debugPrint('Reverse geocoding tidak dapat diakses (offline/timeout): $e');
+      if (kDebugMode) {
+        developer.log(
+          'Reverse geocoding tidak dapat diakses (offline/timeout)',
+          name: 'kilas.location',
+          error: e,
+        );
+      }
     }
     return null;
   }

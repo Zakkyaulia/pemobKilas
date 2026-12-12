@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../database/feed_cache_dao.dart';
 import '../../../services/report_api_service.dart';
+import '../../../widgets/map/report_geo_data.dart';
 import '../models/report_model.dart';
 
 /// Filter feed laporan yang dikirim ke `GET /api/reports`.
@@ -44,19 +46,28 @@ typedef ReportPageLoader = Future<ReportPage> Function({
 });
 
 class ReportRepository extends ChangeNotifier {
-  ReportRepository._({ReportPageLoader? loadPage})
-    : _loadPage = loadPage ?? ReportApiService.getReports;
+  ReportRepository._({ReportPageLoader? loadPage, this._cache})
+    : _loadPage = loadPage ?? ReportApiService.getReports {
+    if (_cache != null) addListener(_saveToCache);
+  }
 
   @visibleForTesting
-  factory ReportRepository.forTesting({required ReportPageLoader loadPage}) =>
-      ReportRepository._(loadPage: loadPage);
+  factory ReportRepository.forTesting({
+    required ReportPageLoader loadPage,
+    FeedCacheDao? cache,
+  }) => ReportRepository._(loadPage: loadPage, cache: cache);
 
   final ReportPageLoader _loadPage;
+
+  /// Salinan halaman pertama Timeline di SQLite (null = tanpa cache).
+  final FeedCacheDao? _cache;
   int _generation = 0;
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
 
-  static final ReportRepository _instance = ReportRepository._();
+  static final ReportRepository _instance = ReportRepository._(
+    cache: FeedCacheDao(),
+  );
 
   /// Access the shared repository instance.
   static ReportRepository get instance => _instance;
@@ -78,6 +89,14 @@ class ReportRepository extends ChangeNotifier {
   ReportFilter _filter = ReportFilter.none;
   int? _totalCount;
 
+  // ── State cache Timeline (mode offline) ──
+  DateTime? _cachedAt;
+  DateTime? _lastSyncedAt;
+  bool _lastRefreshFailed = false;
+  List<ReportModel> _savedReports = const [];
+  Future<void> _cacheQueue = Future.value();
+  int _cacheSession = 0;
+
   /// Unmodifiable view of the current reports.
   List<ReportModel> get reports => List.unmodifiable(_reports);
 
@@ -92,6 +111,16 @@ class ReportRepository extends ChangeNotifier {
 
   /// Halaman pertama sudah pernah berhasil dimuat dari server.
   bool get hasLoadedOnce => _hasLoadedOnce;
+
+  /// Laporan yang tampil berasal dari SQLite, belum dari server.
+  bool get isFromCache => _cachedAt != null;
+
+  /// Kapan data cache yang sedang tampil diambil dari server.
+  DateTime? get cachedAt => _cachedAt;
+
+  /// Tampilkan keterangan "data terakhir": server gagal dihubungi dan yang
+  /// terlihat hanya salinan dari cache.
+  bool get isShowingStaleCache => isFromCache && _lastRefreshFailed;
 
   /// Pesan error terakhir saat memuat halaman berikutnya (null jika tidak ada).
   String? get loadMoreError => _loadMoreError;
@@ -152,6 +181,62 @@ class ReportRepository extends ChangeNotifier {
 
   // ── Integrasi REST API Backend KILAS ───────────────────────────────────────
 
+  /// FR-B1: menampilkan Timeline terakhir dari SQLite selagi menunggu server.
+  /// Tidak melakukan apa pun jika feed sudah terisi.
+  Future<void> loadCached() async {
+    if (_cache == null || _hasLoadedOnce || _reports.isNotEmpty) return;
+    final session = _cacheSession;
+    final cached = await _cache.load();
+    if (cached == null || cached.reports.isEmpty) return;
+    // Data server sudah tiba lebih dulu, atau pengguna sudah logout.
+    if (_hasLoadedOnce || _reports.isNotEmpty || session != _cacheSession) {
+      return;
+    }
+    _reports = List.of(cached.reports);
+    _cachedAt = cached.cachedAt;
+    notifyListeners();
+  }
+
+  /// Menyimpan halaman pertama Timeline setiap kali isinya berubah (hasil
+  /// refresh, upvote, bookmark, edit, hapus). Hasil filter dan data yang masih
+  /// berasal dari cache tidak disimpan.
+  void _saveToCache() {
+    final syncedAt = _lastSyncedAt;
+    if (!_hasLoadedOnce || syncedAt == null || _filter.isActive) return;
+    final firstPage = _reports.take(pageSize).toList();
+    if (listEquals(firstPage, _savedReports)) return;
+    _savedReports = firstPage;
+    _cacheQueue = _cacheQueue.then((_) => _cache!.replace(firstPage, syncedAt));
+  }
+
+  /// Menunggu penulisan cache yang sedang berjalan.
+  @visibleForTesting
+  Future<void> get pendingCacheWrites => _cacheQueue;
+
+  /// Mengosongkan Timeline dan cache-nya saat logout, agar akun berikutnya
+  /// tidak melihat status upvote/bookmark milik akun sebelumnya.
+  Future<void> resetOnLogout() {
+    _generation += 1;
+    _cacheSession += 1;
+    _reports = [];
+    _page = 0;
+    _hasMore = true;
+    _isLoading = false;
+    _isLoadingMore = false;
+    _hasLoadedOnce = false;
+    _loadMoreError = null;
+    _filter = ReportFilter.none;
+    _totalCount = null;
+    _cachedAt = null;
+    _lastSyncedAt = null;
+    _lastRefreshFailed = false;
+    _savedReports = const [];
+    final cache = _cache;
+    if (cache != null) _cacheQueue = _cacheQueue.then((_) => cache.clear());
+    notifyListeners();
+    return _cacheQueue;
+  }
+
   /// Memuat ulang feed dari halaman 1 (buka Home, pull-to-refresh, atau filter
   /// berubah). Tanpa [filter], filter yang sedang aktif tetap dipakai.
   ///
@@ -180,9 +265,13 @@ class ReportRepository extends ChangeNotifier {
       _page = 1;
       _hasMore = result.hasMore;
       _hasLoadedOnce = true;
+      _cachedAt = null;
+      _lastSyncedAt = DateTime.now();
+      _lastRefreshFailed = false;
       return true;
     } catch (_) {
       if (generation != _generation) return false;
+      _lastRefreshFailed = true;
       rethrow;
     } finally {
       if (generation == _generation) {
@@ -224,6 +313,23 @@ class ReportRepository extends ChangeNotifier {
       }
     }
   }
+
+  // ── Pengambilan di luar feed (tidak mengubah daftar Timeline) ─────────────
+
+  /// FR-B2: seluruh titik laporan untuk Peta, tidak dibatasi filter feed.
+  Future<List<ReportGeoData>> fetchMapReports() =>
+      ReportApiService.getMapReports();
+
+  /// Satu laporan lengkap dari server.
+  Future<ReportModel> fetchById(String id) =>
+      ReportApiService.getReportById(id);
+
+  /// FR-B4: laporan milik satu pengguna untuk Profil Publik.
+  Future<ReportPage> fetchByUser({
+    required String userId,
+    required int page,
+    required int limit,
+  }) => ReportApiService.getReports(userId: userId, page: page, limit: limit);
 
   /// FR-A1: Mengirim dan mengunggah laporan baru ke backend.
   Future<ReportModel> submitNewReport({

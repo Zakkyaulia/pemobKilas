@@ -5,6 +5,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/home_colors.dart';
 import '../../theme/home_text_styles.dart';
+import '../../utils/time_utils.dart';
 import '../../widgets/home/home_app_bar.dart';
 import '../../widgets/home/report_card.dart';
 import '../../widgets/home/report_card_header.dart';
@@ -64,7 +65,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // Listen to repository changes (e.g. from detail screen) to rebuild feed
     _repo.addListener(_onRepoChanged);
     _scrollController.addListener(_onScroll);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshFeed());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialFeed());
   }
 
   @override
@@ -90,8 +91,17 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Tampilkan Timeline terakhir dari SQLite lebih dulu, lalu perbarui dari
+  /// server. Saat offline, data terakhir itu tetap bisa dibaca.
+  Future<void> _loadInitialFeed() async {
+    await _repo.loadCached();
+    if (!mounted) return;
+    // Kegagalan pertama cukup dijelaskan lewat banner "data terakhir".
+    await _refreshFeed(notifyFailure: !_repo.isFromCache);
+  }
+
   /// Muat ulang feed dari laporan terbaru (buka Home & pull-to-refresh).
-  Future<void> _refreshFeed() async {
+  Future<void> _refreshFeed({bool notifyFailure = true}) async {
     try {
       final applied = await _repo.refresh();
       if (!applied) return;
@@ -100,7 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       if (_repo.length == 0) {
         setState(() => _initialError = e.toString());
-      } else {
+      } else if (notifyFailure) {
         // Feed lama tetap ditampilkan; cukup beri tahu bahwa refresh gagal.
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -134,6 +144,45 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
     }
+  }
+
+  /// Keterangan bahwa yang tampil adalah data terakhir dari SQLite.
+  Widget _buildStaleCacheBar(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.all(AppSpacing.sm),
+      padding: const EdgeInsets.only(left: 12),
+      decoration: BoxDecoration(
+        color: AppPalette.surfaceSubtle(context),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppPalette.divider(context)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.cloud_off_rounded,
+            size: 18,
+            color: AppPalette.textSecondary(context),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Tidak dapat terhubung ke server. Menampilkan data terakhir, '
+                '${TimeUtils.formatDayAndTime(_repo.cachedAt!)}.',
+                style: HomeTextStyles.bodySm.copyWith(
+                  color: AppPalette.textPrimary(context),
+                ),
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: _repo.isLoading ? null : _refreshFeed,
+            child: const Text('Coba lagi'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Bar di atas feed yang menandakan filter sedang aktif.
@@ -213,6 +262,14 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
+
+    // Yang tampil masih salinan dari SQLite; halaman berikutnya butuh server.
+    if (_repo.isFromCache && !_repo.isLoading) {
+      return message(
+        'Sambungkan ke internet untuk melihat laporan lainnya.',
+        icon: Icons.cloud_off_rounded,
+      );
+    }
 
     // Halaman pertama belum pernah berhasil dimuat
     if (!_repo.hasLoadedOnce) {
@@ -606,9 +663,14 @@ class _HomeScreenState extends State<HomeScreen> {
               itemCount:
                   _repo.length +
                   1 +
-                  (_repo.activeFilter.isActive ? 1 : 0),
+                  (_repo.activeFilter.isActive ? 1 : 0) +
+                  (_repo.isShowingStaleCache ? 1 : 0),
               itemBuilder: (context, index) {
-                final cursor = index;
+                var cursor = index;
+                if (_repo.isShowingStaleCache) {
+                  if (cursor == 0) return _buildStaleCacheBar(context);
+                  cursor -= 1;
+                }
                 final hasFilterBar = _repo.activeFilter.isActive;
                 if (hasFilterBar && cursor == 0) {
                   return _buildActiveFilterBar(context);

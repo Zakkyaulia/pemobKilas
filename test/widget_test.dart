@@ -1,22 +1,46 @@
-// Basic smoke test for the KILAS app.
+// Smoke test dasar untuk layar autentikasi aplikasi KILAS.
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 
-import 'package:pemob_kilas/main.dart';
+import 'package:pemob_kilas/theme/app_theme.dart';
+import 'package:pemob_kilas/theme/home_colors.dart';
+import 'package:pemob_kilas/widgets/auth/login_form.dart';
 
 void main() {
-  testWidgets('Login screen renders correctly', (WidgetTester tester) async {
-    // Build the KILAS app and trigger a frame.
-    await tester.pumpWidget(const KilasApp());
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
 
-    // Verify that the KILAS heading is displayed.
-    expect(find.text('KILAS'), findsOneWidget);
+  Widget buildLoginApp() => MaterialApp(
+    theme: AppTheme.light.copyWith(
+      extensions: <ThemeExtension<dynamic>>[StatusColors.light],
+    ),
+    home: const Scaffold(
+      body: SingleChildScrollView(child: LoginForm()),
+    ),
+  );
 
-    // Verify that the login button is displayed.
+  testWidgets('LoginForm menampilkan komponen autentikasi utama', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(buildLoginApp());
+
     expect(find.text('Masuk'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+  });
 
-    // Verify that the method toggle options are displayed.
-    expect(find.text('Email'), findsNWidgets(2));
-    expect(find.text('NIM'), findsOneWidget);
+  testWidgets('LoginForm memvalidasi form kosong sebelum submit', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(buildLoginApp());
+
+    await tester.tap(find.text('Masuk'));
+    await tester.pump();
+
+    expect(find.text('Email tidak boleh kosong'), findsOneWidget);
+    expect(find.text('Password tidak boleh kosong'), findsOneWidget);
   });
 }

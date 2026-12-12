@@ -1,13 +1,9 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../screens/home/data/report_repository.dart';
 import '../../screens/home/report_detail_screen.dart';
-import '../../services/location_service.dart';
-import '../../services/report_api_service.dart';
+import '../../screens/map/view_models/map_view_model.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/home_colors.dart';
 import '../../theme/home_text_styles.dart';
@@ -15,26 +11,16 @@ import 'campus_boundary.dart';
 import 'density_zones.dart';
 import 'report_geo_data.dart';
 
-const double _kClusterThresholdDeg = 0.0005;
-double _distanceDeg(LatLng a, LatLng b) =>
-    sqrt(pow(a.latitude - b.latitude, 2) + pow(a.longitude - b.longitude, 2));
-List<ReportGeoData> _findCluster(
-  ReportGeoData center,
-  List<ReportGeoData> all,
-) => all
-    .where(
-      (r) => _distanceDeg(r.position, center.position) <= _kClusterThresholdDeg,
-    )
-    .toList();
-
 class MapView extends StatefulWidget {
   final double topInset;
-  final Future<List<ReportGeoData>> Function() loadReports;
+
+  /// Pengganti sumber titik laporan untuk pengujian.
+  final Future<List<ReportGeoData>> Function()? loadReports;
   final TileProvider? tileProvider;
   const MapView({
     super.key,
     this.topInset = 0,
-    this.loadReports = ReportApiService.getMapReports,
+    this.loadReports,
     this.tileProvider,
   });
   @override
@@ -50,124 +36,70 @@ class _MapViewState extends State<MapView> {
   late final _cameraConstraint = CameraConstraint.containCenter(
     bounds: _campusBounds,
   );
-  List<ReportGeoData> _allReports = [];
-  List<ReportGeoData> _reports = [];
-  final Set<String> _categories = {'Kondisi Kampus', 'Informasi Penting'};
+  late final MapViewModel _viewModel;
+
+  List<ReportGeoData>? _zoneReports;
   DensityZonesOverlay? _densityZones;
-  ReportGeoData? _selectedReport;
-  List<ReportGeoData> _cluster = [];
-  int _clusterIndex = 0;
-  int _request = 0;
-  int _revision = 0;
-  bool _loading = true;
-  bool _loaded = false;
-  bool _locating = false;
-  bool _opening = false;
-  String? _error;
-  LatLng? _myPosition;
+  int _zoneGeneration = 0;
 
   @override
   void initState() {
     super.initState();
-    _densityZones = buildDensityZones(
-      const [],
-      boundary: CampusBoundary.unand,
-    );
-    _revision = ReportRepository.instance.contentRevision;
-    ReportRepository.instance.addListener(_onReportsChanged);
-    _loadReports();
+    _viewModel = MapViewModel(loadReports: widget.loadReports);
   }
 
-  void _onReportsChanged() {
-    final revision = ReportRepository.instance.contentRevision;
-    if (_revision == revision) return;
-    _revision = revision;
-    _loadReports();
+  @override
+  void dispose() {
+    _zoneGeneration++;
+    _viewModel.dispose();
+    _mapController.dispose();
+    super.dispose();
   }
 
-  Future<void> _loadReports() async {
-    final request = ++_request;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final reports = await widget.loadReports();
-      if (!mounted || request != _request) return;
-      setState(() {
-        _allReports = reports;
-        _loaded = true;
-        _rebuildVisibleReports();
-      });
-    } catch (e) {
-      if (mounted && request == _request) {
-        setState(() => _error = e.toString());
+  /// Zona kepadatan; hanya dihitung ulang di background isolate saat titik berubah.
+  Widget _buildDensityLayer() {
+    final reports = _viewModel.visibleReports;
+    if (!identical(reports, _zoneReports)) {
+      _zoneReports = reports;
+      if (reports.isEmpty) {
+        _zoneGeneration++;
+        _densityZones = null;
+      } else {
+        _scheduleDensityUpdate(reports);
       }
-    } finally {
-      if (mounted && request == _request) setState(() => _loading = false);
     }
+    return _densityZones?.toLayer() ?? const SizedBox.shrink();
   }
 
-  void _rebuildVisibleReports() {
-    _reports = _allReports
-        .where((r) => _categories.contains(r.category))
-        .toList();
-    _densityZones = buildDensityZones(_reports, boundary: CampusBoundary.unand);
-    _selectedReport = null;
-    _cluster = [];
-    _clusterIndex = 0;
+  void _scheduleDensityUpdate(List<ReportGeoData> reports) {
+    final gen = ++_zoneGeneration;
+    buildDensityZonesAsync(reports, boundary: CampusBoundary.unand).then((
+      overlay,
+    ) {
+      if (!mounted || gen != _zoneGeneration) return;
+      setState(() => _densityZones = overlay);
+    });
   }
 
   void _toggleCategory(String category) {
-    if (_categories.length == 1 && _categories.contains(category)) {
+    if (!_viewModel.toggleCategory(category)) {
       _message('Pilih minimal satu kategori laporan.');
-      return;
     }
-    setState(() {
-      if (!_categories.remove(category)) _categories.add(category);
-      _rebuildVisibleReports();
-    });
-  }
-
-  void _onPinTap(ReportGeoData tapped) {
-    final cluster = _findCluster(tapped, _reports)
-      ..sort((a, b) => a.id.compareTo(b.id));
-    setState(() {
-      _cluster = cluster;
-      _clusterIndex = cluster.indexWhere((r) => r.id == tapped.id);
-      _selectedReport = tapped;
-    });
   }
 
   void _onMapTap(TapPosition _, LatLng point) {
-    if (_mapController.camera.zoom < 16.5 && _reports.isNotEmpty) {
-      ReportGeoData? nearest;
-      var bestDist = double.infinity;
-      for (final r in _reports) {
-        final d = _distanceDeg(point, r.position);
-        if (d < bestDist) {
-          bestDist = d;
-          nearest = r;
-        }
-      }
-      // Jika pengguna mengetuk area hotspot kuning/merah saat zoom jauh,
-      // langsung perbesar ke titik laporan tersebut dan buka pratinjaunya.
-      if (nearest != null && bestDist <= 0.0022) {
+    // Ketukan pada area hotspot saat zoom jauh: perbesar ke titik laporan
+    // terdekat dan buka pratinjaunya.
+    if (_mapController.camera.zoom < 16.5) {
+      final nearest = _viewModel.nearestTo(point);
+      if (nearest != null) {
         _mapController.move(nearest.position, 16.8);
-        _onPinTap(nearest);
+        _viewModel.select(nearest);
         return;
       }
     }
-    setState(() {
-      _selectedReport = null;
-      _cluster = [];
-    });
+    _viewModel.clearSelection();
   }
-
-  void _moveCluster(int delta) => setState(() {
-    _clusterIndex = (_clusterIndex + delta) % _cluster.length;
-    _selectedReport = _cluster[_clusterIndex];
-  });
 
   void _message(String message) {
     if (!mounted) return;
@@ -177,60 +109,46 @@ class _MapViewState extends State<MapView> {
   }
 
   Future<void> _locate() async {
-    setState(() => _locating = true);
     try {
-      final position = await LocationService.instance.lockCurrentPosition();
+      final point = await _viewModel.locate(isAllowed: _campusBounds.contains);
       if (!mounted) return;
-      final point = LatLng(position.latitude, position.longitude);
-      final bounds = LatLngBounds(
-        const LatLng(-0.9350, 100.4400),
-        const LatLng(-0.9000, 100.4800),
-      );
-      if (!bounds.contains(point)) {
+      if (point == null) {
         _message('Lokasi Anda berada di luar jangkauan peta kampus.');
         return;
       }
-      setState(() => _myPosition = point);
       _mapController.move(point, 17);
     } catch (_) {
       _message(
         'Lokasi belum tersedia. Pastikan GPS dan izin lokasi aktif, lalu coba lagi.',
       );
-    } finally {
-      if (mounted) setState(() => _locating = false);
     }
   }
 
   Future<void> _openDetail() async {
-    final id = _selectedReport?.id;
-    if (id == null || _opening) return;
-    setState(() => _opening = true);
     try {
-      final report = await ReportApiService.getReportById(id);
-      if (!mounted) return;
+      final report = await _viewModel.loadSelectedReport();
+      if (report == null || !mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => ReportDetailScreen(report: report)),
       );
-      if (mounted) _loadReports();
+      if (mounted) _viewModel.refresh();
     } catch (_) {
       _message(
         'Laporan tidak dapat dibuka. Periksa koneksi atau muat ulang peta.',
       );
-    } finally {
-      if (mounted) setState(() => _opening = false);
     }
   }
 
   @override
-  void dispose() {
-    ++_request;
-    ReportRepository.instance.removeListener(_onReportsChanged);
-    _mapController.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _viewModel,
+      builder: (context, _) => _buildContent(context),
+    );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildContent(BuildContext context) {
+    final selected = _viewModel.selected;
     return Stack(
       children: [
         FlutterMap(
@@ -259,17 +177,17 @@ class _MapViewState extends State<MapView> {
                 ),
               ],
             ),
-            _densityZones?.toLayer() ?? const SizedBox.shrink(),
+            _buildDensityLayer(),
             _MapLayers(
-              reports: _reports,
-              selectedReportId: _selectedReport?.id,
-              onReportTap: _onPinTap,
+              reports: _viewModel.visibleReports,
+              selectedReportId: selected?.id,
+              onReportTap: _viewModel.select,
             ),
-            if (_myPosition != null)
+            if (_viewModel.myPosition != null)
               MarkerLayer(
                 markers: [
                   Marker(
-                    point: _myPosition!,
+                    point: _viewModel.myPosition!,
                     width: 32,
                     height: 32,
                     child: const Icon(
@@ -309,13 +227,10 @@ class _MapViewState extends State<MapView> {
                     spacing: 8,
                     runSpacing: 4,
                     children: [
-                      for (final category in const [
-                        'Kondisi Kampus',
-                        'Informasi Penting',
-                      ])
+                      for (final category in MapViewModel.categories)
                         FilterChip(
                           label: Text(category),
-                          selected: _categories.contains(category),
+                          selected: _viewModel.isCategorySelected(category),
                           onSelected: (_) => _toggleCategory(category),
                         ),
                     ],
@@ -343,24 +258,24 @@ class _MapViewState extends State<MapView> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  if (_loading) const LinearProgressIndicator(minHeight: 2),
-                  if (!_loading && _error == null && _reports.isNotEmpty)
+                  if (_viewModel.isLoading) const LinearProgressIndicator(minHeight: 2),
+                  if (!_viewModel.isLoading && !_viewModel.hasError && _viewModel.visibleReports.isNotEmpty)
                     const Text(
                       'Perbesar peta untuk mengetuk titik laporan.',
                       style: TextStyle(fontSize: 12),
                     ),
-                  if (!_loading && _error == null && _loaded)
+                  if (!_viewModel.isLoading && !_viewModel.hasError && _viewModel.hasLoaded)
                     Text(
-                      _reports.isEmpty
+                      _viewModel.visibleReports.isEmpty
                           ? 'Belum ada laporan pada kategori ini.'
-                          : '${_reports.length} laporan ditampilkan',
+                          : '${_viewModel.visibleReports.length} laporan ditampilkan',
                       style: HomeTextStyles.bodySm.copyWith(
                         color: AppPalette.textSecondary(context),
                       ),
                     ),
-                  if (_error != null) ...[
+                  if (_viewModel.hasError) ...[
                     Text(
-                      _loaded
+                      _viewModel.hasLoaded
                           ? 'Pembaruan gagal. Titik terakhir masih ditampilkan.'
                           : 'Laporan peta belum dapat dimuat.',
                       style: HomeTextStyles.bodySm.copyWith(
@@ -368,7 +283,7 @@ class _MapViewState extends State<MapView> {
                       ),
                     ),
                     TextButton.icon(
-                      onPressed: _loading ? null : _loadReports,
+                      onPressed: _viewModel.isLoading ? null : _viewModel.refresh,
                       icon: const Icon(Icons.refresh),
                       label: const Text('Coba lagi'),
                     ),
@@ -384,15 +299,15 @@ class _MapViewState extends State<MapView> {
           child: Column(
             children: [
               IconButton.filledTonal(
-                onPressed: _loading ? null : _loadReports,
+                onPressed: _viewModel.isLoading ? null : _viewModel.refresh,
                 tooltip: 'Muat ulang laporan peta',
                 icon: const Icon(Icons.refresh),
               ),
               const SizedBox(height: 8),
               IconButton.filledTonal(
-                onPressed: _locating ? null : _locate,
+                onPressed: _viewModel.isLocating ? null : _locate,
                 tooltip: 'Lokasiku',
-                icon: _locating
+                icon: _viewModel.isLocating
                     ? const SizedBox(
                         width: 20,
                         height: 20,
@@ -403,7 +318,7 @@ class _MapViewState extends State<MapView> {
             ],
           ),
         ),
-        if (_selectedReport != null)
+        if (selected != null)
           Positioned(
             left: 12,
             right: 68,
@@ -421,7 +336,7 @@ class _MapViewState extends State<MapView> {
                       children: [
                         Expanded(
                           child: Text(
-                            _selectedReport!.title,
+                            selected.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: HomeTextStyles.labelLg.copyWith(
@@ -431,8 +346,7 @@ class _MapViewState extends State<MapView> {
                         ),
                         IconButton(
                           tooltip: 'Tutup pratinjau',
-                          onPressed: () =>
-                              setState(() => _selectedReport = null),
+                          onPressed: _viewModel.clearSelection,
                           icon: const Icon(Icons.close),
                         ),
                       ],
@@ -440,37 +354,37 @@ class _MapViewState extends State<MapView> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        _selectedReport!.category,
+                        selected.category,
                         style: HomeTextStyles.bodySm,
                       ),
                     ),
-                    if (_cluster.length > 1)
+                    if (_viewModel.clusterSize > 1)
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           IconButton(
                             tooltip: 'Laporan sebelumnya',
-                            onPressed: () => _moveCluster(-1),
+                            onPressed: () => _viewModel.moveInCluster(-1),
                             icon: const Icon(Icons.chevron_left),
                           ),
                           Flexible(
                             child: Text(
-                              '${_clusterIndex + 1} dari ${_cluster.length} laporan',
+                              '${_viewModel.clusterIndex + 1} dari ${_viewModel.clusterSize} laporan',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           IconButton(
                             tooltip: 'Laporan berikutnya',
-                            onPressed: () => _moveCluster(1),
+                            onPressed: () => _viewModel.moveInCluster(1),
                             icon: const Icon(Icons.chevron_right),
                           ),
                         ],
                       ),
                     TextButton.icon(
-                      onPressed: _opening ? null : _openDetail,
+                      onPressed: _viewModel.isOpening ? null : _openDetail,
                       icon: const Icon(Icons.open_in_new),
                       label: Text(
-                        _opening ? 'Membuka laporan…' : 'Lihat laporan',
+                        _viewModel.isOpening ? 'Membuka laporan…' : 'Lihat laporan',
                       ),
                     ),
                   ],

@@ -38,6 +38,26 @@ class TimeUtils {
     }
   }
 
+  /// Tanggal dan jam singkat, misal "hari ini pukul 14.20" atau
+  /// "12 Des pukul 14.20".
+  static String formatDayAndTime(DateTime dateTime, {DateTime? now}) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'
+    ];
+    final today = now ?? DateTime.now();
+    final isToday =
+        dateTime.year == today.year &&
+        dateTime.month == today.month &&
+        dateTime.day == today.day;
+    final day = isToday
+        ? 'hari ini'
+        : '${dateTime.day} ${months[dateTime.month - 1]}';
+    final hour = dateTime.hour.toString().padLeft(2, '0');
+    final minute = dateTime.minute.toString().padLeft(2, '0');
+    return '$day pukul $hour.$minute';
+  }
+
   /// Menghitung sisa waktu sebelum batas 24 jam edit habis.
   static Duration remainingEditDuration(DateTime createdAt) {
     final deadline = createdAt.add(const Duration(hours: 24));

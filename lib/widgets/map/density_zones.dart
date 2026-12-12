@@ -1,6 +1,8 @@
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
@@ -107,12 +109,44 @@ DensityZonesOverlay? buildDensityZones(
   List<ReportGeoData> reports, {
   List<LatLng> boundary = const [],
 }) {
+  final encoded = _computeDensityPng(reports, boundary);
+  if (encoded == null) return null;
+  return DensityZonesOverlay(
+    MemoryImage(encoded.png),
+    encoded.bounds,
+    boundary,
+  );
+}
+
+/// Versi asinkron dari [buildDensityZones] yang memindahkan kalkulasi KDE dan
+/// encoding PNG ke background isolate (`Isolate.run`) agar UI thread tetap mulus.
+Future<DensityZonesOverlay?> buildDensityZonesAsync(
+  List<ReportGeoData> reports, {
+  List<LatLng> boundary = const [],
+}) async {
+  if (reports.isEmpty) return null;
+  final encoded = kIsWeb
+      ? _computeDensityPng(reports, boundary)
+      : await Isolate.run(() => _computeDensityPng(reports, boundary));
+  if (encoded == null) return null;
+  return DensityZonesOverlay(
+    MemoryImage(encoded.png),
+    encoded.bounds,
+    boundary,
+  );
+}
+
+typedef _EncodedDensity = ({Uint8List png, LatLngBounds bounds});
+
+_EncodedDensity? _computeDensityPng(
+  List<ReportGeoData> reports,
+  List<LatLng> boundary,
+) {
   final grid = _computeDensityGrid(reports, boundary);
   if (grid == null) return null;
-  return DensityZonesOverlay(
-    MemoryImage(_encodePng(grid.pixels, grid.width, grid.height)),
-    grid.bounds,
-    boundary,
+  return (
+    png: _encodePng(grid.pixels, grid.width, grid.height),
+    bounds: grid.bounds,
   );
 }
 

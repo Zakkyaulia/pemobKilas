@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../../services/user_api_service.dart';
 import '../../../utils/profile_link.dart';
 import '../../../theme/app_palette.dart';
 import '../../../theme/app_spacing.dart';
@@ -14,11 +12,22 @@ import '../data/campus_users_data.dart';
 import '../data/user_profile_repository.dart';
 import '../public_profile_screen.dart';
 import '../qr_scanner_screen.dart';
+import '../view_models/qr_scan_view_model.dart';
 
 /// Modal sheet untuk menampilkan QR Profil sendiri ("QR Saya") dan memindai
 /// QR pengguna lain ("Pindai QR") untuk membuka Profil Publik (FR-16 & FR-B5).
 class QrProfileSheet extends StatefulWidget {
-  const QrProfileSheet({super.key});
+  const QrProfileSheet({
+    super.key,
+    this.scanViewModel,
+    this.skipInitialFetch = false,
+  });
+
+  /// Opsional: injeksi [QrScanViewModel] untuk pengujian widget.
+  final QrScanViewModel? scanViewModel;
+
+  /// Lewati fetch jaringan profil awal saat pengujian widget terisolasi.
+  final bool skipInitialFetch;
 
   static Future<void> show(BuildContext context) {
     return showModalBottomSheet(
@@ -37,24 +46,23 @@ class _QrProfileSheetState extends State<QrProfileSheet>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
-  // ── State Validasi & Feedback Pemindaian QR ──
-  bool _isProcessingScan = false;
-  String? _scanStatusTitle;
-  String? _scanStatusMessage;
-  IconData? _scanStatusIcon;
-  Color? _scanStatusColor;
-  CampusUserItem? _scannedUser;
+  late final QrScanViewModel _scan = widget.scanViewModel ?? QrScanViewModel();
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    UserProfileRepository.instance.fetchProfileFromBackend();
+    if (!widget.skipInitialFetch) {
+      UserProfileRepository.instance.fetchProfileFromBackend();
+    }
   }
 
   @override
   void dispose() {
     _tabController.dispose();
+    if (widget.scanViewModel == null) {
+      _scan.dispose();
+    }
     super.dispose();
   }
 
@@ -63,7 +71,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
     final isDark = AppPalette.isDark(context);
 
     return AnimatedBuilder(
-      animation: UserProfileRepository.instance,
+      animation: Listenable.merge([UserProfileRepository.instance, _scan]),
       builder: (context, _) {
         final user = UserProfileRepository.instance.profile;
 
@@ -414,8 +422,9 @@ class _QrProfileSheetState extends State<QrProfileSheet>
               ),
             ),
           ),
-          if (_isProcessingScan) _buildScanProcessingCard(isDark),
-          if (_scanStatusMessage != null) _buildScanResultCard(context, isDark),
+          if (_scan.isProcessing) _buildScanProcessingCard(isDark),
+          if (_scan.result case final result?)
+            _buildScanResultCard(context, isDark, result),
         ],
       ),
     );
@@ -457,9 +466,30 @@ class _QrProfileSheetState extends State<QrProfileSheet>
     );
   }
 
-  Widget _buildScanResultCard(BuildContext context, bool isDark) {
-    final color = _scanStatusColor ?? HomeColors.primaryContainer;
-    final isSuccess = _scannedUser != null;
+  /// Ikon dan warna kartu untuk setiap jenis hasil pemindaian.
+  static (IconData, Color) _styleOf(QrScanStatus status) {
+    const success = Color(0xFF10B981);
+    const warning = Color(0xFFF59E0B);
+    const danger = Color(0xFFEF4444);
+    return switch (status) {
+      QrScanStatus.found => (Icons.check_circle_rounded, success),
+      QrScanStatus.offline => (Icons.wifi_off_rounded, warning),
+      QrScanStatus.notKilasQr => (Icons.qr_code_2_rounded, danger),
+      QrScanStatus.userNotFound => (Icons.person_off_rounded, danger),
+      QrScanStatus.noQrInImage => (Icons.image_not_supported_outlined, danger),
+      QrScanStatus.emptyQr => (Icons.qr_code_scanner_rounded, danger),
+      QrScanStatus.lookupFailed ||
+      QrScanStatus.unreadableImage => (Icons.error_outline_rounded, danger),
+    };
+  }
+
+  Widget _buildScanResultCard(
+    BuildContext context,
+    bool isDark,
+    QrScanResult result,
+  ) {
+    final (icon, color) = _styleOf(result.status);
+    final user = result.user;
 
     return Container(
       margin: const EdgeInsets.only(top: 18),
@@ -481,7 +511,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  _scanStatusIcon ?? Icons.info_outline_rounded,
+                  icon,
                   size: 20,
                   color: color,
                 ),
@@ -489,7 +519,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  _scanStatusTitle ?? 'Hasil Validasi',
+                  result.title,
                   style: HomeTextStyles.labelMd.copyWith(
                     fontWeight: FontWeight.w700,
                     color: color,
@@ -497,13 +527,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                 ),
               ),
               GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _scanStatusMessage = null;
-                    _scanStatusTitle = null;
-                    _scannedUser = null;
-                  });
-                },
+                onTap: _scan.clearResult,
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: Icon(
@@ -517,13 +541,13 @@ class _QrProfileSheetState extends State<QrProfileSheet>
           ),
           const SizedBox(height: 10),
           Text(
-            _scanStatusMessage ?? '',
+            result.message,
             style: HomeTextStyles.bodySm.copyWith(
               color: AppPalette.textPrimary(context),
               height: 1.45,
             ),
           ),
-          if (isSuccess && _scannedUser != null) ...[
+          if (user != null) ...[
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(12),
@@ -536,11 +560,11 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                 children: [
                   CircleAvatar(
                     radius: 20,
-                    backgroundColor: _scannedUser!.avatarBgColor,
+                    backgroundColor: user.avatarBgColor,
                     child: Text(
-                      _scannedUser!.initials,
+                      user.initials,
                       style: TextStyle(
-                        color: _scannedUser!.avatarFgColor,
+                        color: user.avatarFgColor,
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
                       ),
@@ -552,7 +576,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _scannedUser!.name,
+                          user.name,
                           style: HomeTextStyles.labelMd.copyWith(
                             fontWeight: FontWeight.w700,
                             color: AppPalette.textPrimary(context),
@@ -561,7 +585,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text(
-                          _scannedUser!.displayUsername,
+                          user.displayUsername,
                           style: HomeTextStyles.bodySm.copyWith(
                             color: HomeColors.primaryContainer,
                             fontWeight: FontWeight.w600,
@@ -589,7 +613,6 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                 ),
                 onPressed: () {
                   final navigator = Navigator.of(context);
-                  final user = _scannedUser!;
                   navigator.pop();
                   navigator.push(
                     MaterialPageRoute(
@@ -611,13 +634,11 @@ class _QrProfileSheetState extends State<QrProfileSheet>
     );
   }
 
-  String? _extractUsernameFromQr(String raw) => ProfileLink.usernameFrom(raw);
-
   Future<void> _handleScanQr(
     BuildContext context, {
     bool fromGallery = false,
   }) async {
-    if (_isProcessingScan) return;
+    if (_scan.isProcessing) return;
     final bool? allowCamera = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -736,160 +757,35 @@ class _QrProfileSheetState extends State<QrProfileSheet>
 
     if (allowCamera != true || !context.mounted) return;
 
-    if (!fromGallery) {
-      // 1. Live camera scanner
-      final scannedData = await Navigator.of(context).push<String>(
+    final QrScanResult result;
+    if (fromGallery) {
+      final path = await _pickImagePath();
+      if (path == null || !context.mounted) return;
+      result = await _scan.scanImage(path);
+    } else {
+      final scanned = await Navigator.of(context).push<String>(
         MaterialPageRoute(builder: (_) => const QrScannerScreen()),
       );
-      if (scannedData == null || !context.mounted) return;
-
-      setState(() {
-        _isProcessingScan = true;
-        _scanStatusMessage = null;
-        _scannedUser = null;
-      });
-
-      await _processScannedQrData(context, scannedData);
-    } else {
-      // 2. Dari Galeri
-      try {
-        final picker = ImagePicker();
-        final XFile? file = await picker.pickImage(
-          source: ImageSource.gallery,
-          maxWidth: 1600,
-          maxHeight: 1600,
-        );
-        if (file == null || !context.mounted) return;
-
-        setState(() {
-          _isProcessingScan = true;
-          _scanStatusMessage = null;
-          _scannedUser = null;
-        });
-
-        final scannerController = MobileScannerController(autoStart: false);
-        BarcodeCapture? capture;
-        try {
-          capture = await scannerController.analyzeImage(file.path);
-        } finally {
-          await scannerController.dispose();
-        }
-
-        if (capture == null || capture.barcodes.isEmpty) {
-          if (!context.mounted) return;
-          setState(() {
-            _isProcessingScan = false;
-            _scannedUser = null;
-            _scanStatusTitle = 'Kode QR Tidak Ditemukan';
-            _scanStatusMessage = 'Gambar yang Anda pilih tidak memuat kode QR. Pastikan memilih foto atau tangkapan layar yang memuat kode QR profil KILAS yang jelas.';
-            _scanStatusIcon = Icons.image_not_supported_outlined;
-            _scanStatusColor = const Color(0xFFEF4444);
-          });
-          return;
-        }
-
-        final values = capture.barcodes
-            .map((b) => b.rawValue)
-            .whereType<String>()
-            .toList();
-        final rawValue =
-            values
-                .where((raw) => ProfileLink.usernameFrom(raw) != null)
-                .firstOrNull ??
-            values.firstOrNull;
-        if (rawValue == null || rawValue.trim().isEmpty) {
-          if (!context.mounted) return;
-          setState(() {
-            _isProcessingScan = false;
-            _scannedUser = null;
-            _scanStatusTitle = 'Kode QR Kosong';
-            _scanStatusMessage = 'Kode QR pada gambar tidak memiliki data atau teks yang dapat dibaca.';
-            _scanStatusIcon = Icons.qr_code_scanner_rounded;
-            _scanStatusColor = const Color(0xFFEF4444);
-          });
-          return;
-        }
-
-        if (!context.mounted) return;
-        await _processScannedQrData(context, rawValue.trim());
-      } catch (e) {
-        if (!context.mounted) return;
-        setState(() {
-          _isProcessingScan = false;
-          _scannedUser = null;
-          _scanStatusTitle = 'Gagal Memproses Gambar';
-          _scanStatusMessage = 'Gambar belum dapat dibaca. Coba pilih gambar QR yang lebih jelas.';
-          _scanStatusIcon = Icons.error_outline_rounded;
-          _scanStatusColor = const Color(0xFFEF4444);
-        });
-      }
+      if (scanned == null || !context.mounted) return;
+      result = await _scan.scanText(scanned);
     }
+
+    final user = result.user;
+    if (user != null && context.mounted) _showScannedProfileDialog(context, user);
   }
 
-  Future<void> _processScannedQrData(
-    BuildContext context,
-    String rawData,
-  ) async {
-    final username = _extractUsernameFromQr(rawData);
-    if (username == null) {
-      if (!context.mounted) return;
-      setState(() {
-        _isProcessingScan = false;
-        _scannedUser = null;
-        _scanStatusTitle = 'Bukan QR Profil KILAS';
-        _scanStatusMessage = 'Gunakan QR profil dari KILAS dengan tautan https://kilas.app/u/username.';
-        _scanStatusIcon = Icons.qr_code_2_rounded;
-        _scanStatusColor = const Color(0xFFEF4444);
-      });
-      return;
-    }
-
-    final lookupResult = await UserApiService.getUserByUsername(username);
-
-    if (!context.mounted) return;
-
-    switch (lookupResult) {
-      case UserLookupSuccess(:final user):
-        setState(() {
-          _isProcessingScan = false;
-          _scannedUser = user;
-          _scanStatusTitle = 'Profil Ditemukan';
-          _scanStatusMessage = '${user.name} (${user.displayUsername})';
-          _scanStatusIcon = Icons.check_circle_rounded;
-          _scanStatusColor = const Color(0xFF10B981);
-        });
-        _showScannedProfileDialog(context, user);
-
-      case UserLookupNotFound(:final username):
-        setState(() {
-          _isProcessingScan = false;
-          _scannedUser = null;
-          _scanStatusTitle = 'Mahasiswa Tidak Terdaftar';
-          _scanStatusMessage =
-              'Kode QR valid, namun akun @$username tidak ditemukan di database KILAS.';
-          _scanStatusIcon = Icons.person_off_rounded;
-          _scanStatusColor = const Color(0xFFEF4444);
-        });
-
-      case UserLookupNetworkError(:final message):
-        setState(() {
-          _isProcessingScan = false;
-          _scannedUser = null;
-          _scanStatusTitle = 'Koneksi Backend Terputus';
-          _scanStatusMessage = message;
-          _scanStatusIcon = Icons.wifi_off_rounded;
-          _scanStatusColor = const Color(0xFFF59E0B);
-        });
-
-      case UserLookupError(:final message):
-        setState(() {
-          _isProcessingScan = false;
-          _scannedUser = null;
-          _scanStatusTitle = 'Validasi Gagal';
-          _scanStatusMessage = message;
-          _scanStatusIcon = Icons.error_outline_rounded;
-          _scanStatusColor = const Color(0xFFEF4444);
-        });
+  /// Alamat gambar yang dipilih dari galeri; null jika batal atau gagal.
+  Future<String?> _pickImagePath() async {
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+      );
+      return file?.path;
+    } catch (_) {
+      if (mounted) _scan.reportUnreadableImage();
+      return null;
     }
   }
 

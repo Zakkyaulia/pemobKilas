@@ -10,7 +10,7 @@ import 'package:http/testing.dart';
 import 'package:pemob_kilas/screens/home/data/report_repository.dart';
 import 'package:pemob_kilas/screens/home/models/report_model.dart';
 import 'package:pemob_kilas/screens/profile/data/campus_users_data.dart';
-import 'package:pemob_kilas/screens/profile/data/public_profile_repository.dart';
+import 'package:pemob_kilas/screens/profile/view_models/public_profile_view_model.dart';
 import 'package:pemob_kilas/screens/profile/data/user_profile_repository.dart';
 import 'package:pemob_kilas/services/report_api_service.dart';
 import 'package:pemob_kilas/services/user_api_service.dart';
@@ -143,7 +143,7 @@ void main() {
         'total_upvotes': 150,
       });
       final requests = <(String, int)>[];
-      final repo = PublicProfileRepository(
+      final repo = PublicProfileViewModel(
         username: '@owner',
         loadUser: (_) async => user,
         loadReports: ({required userId, required page, required limit}) async {
@@ -171,7 +171,7 @@ void main() {
     'Profil tetap menampilkan identitas dan total ketika daftar laporan gagal',
     () async {
       var offline = true;
-      final repo = PublicProfileRepository(
+      final repo = PublicProfileViewModel(
         username: 'owner',
         loadUser: (_) async => CampusUserItem.fromJson({
           'user_id': 'owner-id',

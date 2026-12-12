@@ -1,8 +1,5 @@
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 
-import '../../../config/app_config.dart';
 import '../../../services/auth_session_service.dart';
 import '../../../services/user_api_service.dart';
 import '../../home/models/report_model.dart';
@@ -218,96 +215,56 @@ class UserProfileRepository extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final uri = Uri.parse('${AppConfig.baseUrl}/api/users/me/stats')
-          .replace(queryParameters: {'period': period});
-      final response = await http.get(
-        uri,
-        headers: {
-          'Accept': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-      ).timeout(AppConfig.requestTimeout);
+      final data = await UserApiService.getMyStats(period);
+      final stats = PersonalStatsData.fromMap(data);
+      _statsByPeriod[period] = stats;
+      _totalReportsCount = stats.allTimeReports;
+      _totalUpvotesCount = stats.allTimeUpvotes;
+      _reportsThisMonthCount = stats.reportsThisMonth;
+      _hasLoadedStats = true;
 
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final body = jsonDecode(response.body) as Map<String, dynamic>;
-        final data = body['data'];
-        if (data is Map<String, dynamic>) {
-          final stats = PersonalStatsData.fromMap(data);
-          _statsByPeriod[period] = stats;
-          _totalReportsCount = stats.allTimeReports;
-          _totalUpvotesCount = stats.allTimeUpvotes;
-          _reportsThisMonthCount = stats.reportsThisMonth;
-          _hasLoadedStats = true;
-
-          final rawReports = data['reports'];
-          if (rawReports is List) {
-            _myReports = rawReports
-                .whereType<Map<String, dynamic>>()
-                .map(ReportModel.fromMap)
-                .toList();
-          }
-
-          _isLoadingStats = false;
-          notifyListeners();
-          return stats;
-        }
+      final rawReports = data['reports'];
+      if (rawReports is List) {
+        _myReports = rawReports
+            .whereType<Map<String, dynamic>>()
+            .map(ReportModel.fromMap)
+            .toList();
       }
-
-      _isLoadingStats = false;
-      _statsError = 'Gagal memuat statistik kontribusi.';
-      notifyListeners();
-      return _statsByPeriod[period];
+    } on UserApiException catch (e) {
+      _statsError = e.message;
     } catch (_) {
-      _isLoadingStats = false;
       _statsError = 'Tidak dapat terhubung ke server.';
-      notifyListeners();
-      return _statsByPeriod[period];
     }
+    _isLoadingStats = false;
+    notifyListeners();
+    return _statsByPeriod[period];
   }
 
   /// Memuat profil pengguna saat ini dari backend /api/auth/me jika ada token aktif.
   Future<void> fetchProfileFromBackend() async {
     try {
-      final token = await AuthSessionService.getToken();
-      if (token == null || token.isEmpty) return;
+      final userJson = await UserApiService.getCurrentUser();
+      if (userJson == null) return;
 
-      final uri = Uri.parse('${AppConfig.baseUrl}/api/auth/me');
-      final response = await http.get(
-        uri,
-        headers: {
-          'Accept': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-      ).timeout(AppConfig.requestTimeout);
-
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final body = jsonDecode(response.body) as Map<String, dynamic>;
-        final data = body['data'];
-        if (data is Map<String, dynamic>) {
-          final userJson = data['user'] is Map<String, dynamic>
-              ? data['user'] as Map<String, dynamic>
-              : data;
-          final nextProfile = UserProfileModel.fromMap(userJson);
-          final userChanged = _profile.userId != nextProfile.userId;
-          _profile = nextProfile;
-          DraftRepository.instance.setCurrentUser(_profile.userId);
-          if (userChanged) {
-            _myReports = [];
-            _activities = [];
-            _statsByPeriod.clear();
-            _totalReportsCount = 0;
-            _totalUpvotesCount = 0;
-            _reportsThisMonthCount = 0;
-            _hasLoadedStats = false;
-            _statsError = null;
-          }
-          await AuthSessionService.saveSession(
-            identifier: _profile.email,
-            userData: userJson,
-          );
-          notifyListeners();
-        }
+      final nextProfile = UserProfileModel.fromMap(userJson);
+      final userChanged = _profile.userId != nextProfile.userId;
+      _profile = nextProfile;
+      DraftRepository.instance.setCurrentUser(_profile.userId);
+      if (userChanged) {
+        _myReports = [];
+        _activities = [];
+        _statsByPeriod.clear();
+        _totalReportsCount = 0;
+        _totalUpvotesCount = 0;
+        _reportsThisMonthCount = 0;
+        _hasLoadedStats = false;
+        _statsError = null;
       }
+      await AuthSessionService.saveSession(
+        identifier: _profile.email,
+        userData: userJson,
+      );
+      notifyListeners();
     } catch (_) {
       // Abaikan jika offline / koneksi timeout
     }

@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -7,18 +6,13 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/home_colors.dart';
 import '../../theme/home_text_styles.dart';
-import '../home/data/report_repository.dart';
+import '../../widgets/profile/report_thumbnail.dart';
 import '../home/models/report_model.dart';
 import '../home/report_detail_screen.dart';
 import '../report/create_report_screen.dart';
 import 'data/user_profile_repository.dart';
-
-/// Pilihan filter periode statistik pribadi (FR-17).
-enum StatsPeriod {
-  semuaWaktu,
-  bulanIni,
-  mingguIni,
-}
+import 'view_models/personal_stats_view_model.dart';
+import 'widgets/upvote_line_chart_painter.dart';
 
 /// Warna aksen upvote yang sudah dipakai di app (hijau emerald).
 const Color _kUpvoteGreen = Color(0xFF10B981);
@@ -35,7 +29,10 @@ const Color _kAmber = Color(0xFFF59E0B);
 /// 4. Distribusi kategori ringkas (Kondisi Kampus vs Informasi Penting).
 /// 5. Laporan Terpopuler Saya (navigasi ke detail laporan).
 class PersonalStatsDashboardScreen extends StatefulWidget {
-  const PersonalStatsDashboardScreen({super.key});
+  const PersonalStatsDashboardScreen({super.key, this.viewModel});
+
+  /// Opsional: injeksi [PersonalStatsViewModel] untuk pengujian widget.
+  final PersonalStatsViewModel? viewModel;
 
   @override
   State<PersonalStatsDashboardScreen> createState() =>
@@ -44,75 +41,15 @@ class PersonalStatsDashboardScreen extends StatefulWidget {
 
 class _PersonalStatsDashboardScreenState
     extends State<PersonalStatsDashboardScreen> {
-  StatsPeriod _selectedPeriod = StatsPeriod.semuaWaktu;
-  int _revision = 0;
-
-  String _periodKey(StatsPeriod period) {
-    switch (period) {
-      case StatsPeriod.mingguIni:
-        return 'minggu';
-      case StatsPeriod.bulanIni:
-        return 'bulan';
-      case StatsPeriod.semuaWaktu:
-        return 'semua';
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _revision = ReportRepository.instance.contentRevision;
-    ReportRepository.instance.addListener(_onContentChanged);
-    _refreshStats();
-  }
+  late final PersonalStatsViewModel _viewModel =
+      widget.viewModel ?? PersonalStatsViewModel();
 
   @override
   void dispose() {
-    ReportRepository.instance.removeListener(_onContentChanged);
-    super.dispose();
-  }
-
-  void _onContentChanged() {
-    final rev = ReportRepository.instance.contentRevision;
-    if (_revision == rev) return;
-    _revision = rev;
-    _refreshStats();
-  }
-
-  Future<void> _refreshStats() async {
-    await UserProfileRepository.instance.fetchMyStats(
-      period: _periodKey(_selectedPeriod),
-    );
-  }
-
-  void _selectPeriod(StatsPeriod period) {
-    if (_selectedPeriod == period) return;
-    setState(() => _selectedPeriod = period);
-    UserProfileRepository.instance.fetchMyStats(
-      period: _periodKey(period),
-    );
-  }
-
-  /// Logika periode kalender fallback (jika data backend belum termuat):
-  /// - Minggu Ini: minggu kalender berjalan (Senin s/d Minggu).
-  /// - Bulan Ini: bulan kalender berjalan (tanggal 1 s/d akhir bulan).
-  /// - Semua Waktu: seluruh riwayat.
-  /// Laporan tanpa tanggal selalu diikutsertakan.
-  bool _isInPeriod(ReportModel r, StatsPeriod period, DateTime now) {
-    if (r.createdAt == null) return true;
-    final d = r.createdAt!;
-    switch (period) {
-      case StatsPeriod.semuaWaktu:
-        return true;
-      case StatsPeriod.bulanIni:
-        return d.year == now.year && d.month == now.month;
-      case StatsPeriod.mingguIni:
-        final today = DateTime(now.year, now.month, now.day);
-        final startOfWeek = today.subtract(Duration(days: now.weekday - 1));
-        final endOfWeek = startOfWeek.add(const Duration(days: 7));
-        final reportDate = DateTime(d.year, d.month, d.day);
-        return !reportDate.isBefore(startOfWeek) && reportDate.isBefore(endOfWeek);
+    if (widget.viewModel == null) {
+      _viewModel.dispose();
     }
+    super.dispose();
   }
 
   @override
@@ -122,93 +59,11 @@ class _PersonalStatsDashboardScreenState
 
     return Scaffold(
       backgroundColor: AppPalette.canvas(context),
-      body: AnimatedBuilder(
-        animation: Listenable.merge([
-          UserProfileRepository.instance,
-          ReportRepository.instance,
-        ]),
+      body: ListenableBuilder(
+        listenable: _viewModel,
         builder: (context, _) {
-          final repo = UserProfileRepository.instance;
-          final profile = repo.profile;
-          final backendStats = repo.statsForPeriod(_periodKey(_selectedPeriod));
-          final cleanMyUsername =
-              profile.username.replaceAll('@', '').trim().toLowerCase();
-
-          final int allTimeReportsCount;
-          final int totalReports;
-          final int totalUpvotes;
-          final int reportsThisMonth;
-          final int conditionReports;
-          final int infoReports;
-          final ReportModel? mostUpvotedReport;
-          final _ChartSeries series;
-
-          if (backendStats != null) {
-            allTimeReportsCount = backendStats.allTimeReports;
-            totalReports = backendStats.totalReports;
-            totalUpvotes = backendStats.totalUpvotesReceived;
-            reportsThisMonth = backendStats.reportsThisMonth;
-            conditionReports = backendStats.kondisiKampusCount;
-            infoReports = backendStats.informasiPentingCount;
-            mostUpvotedReport = backendStats.topReport;
-            series = _ChartSeries(
-              unit: backendStats.trendUnit,
-              labels: backendStats.trendLabels,
-              values: backendStats.trendValues,
-            );
-          } else {
-            final sourceReports = repo.hasLoadedStats
-                ? repo.myReports
-                : ReportRepository.instance.reports.where((r) {
-                    if (profile.userId.isNotEmpty &&
-                        r.userId != null &&
-                        r.userId == profile.userId) {
-                      return true;
-                    }
-                    final authorUname = (r.authorUsername ?? '')
-                        .replaceAll('@', '')
-                        .trim()
-                        .toLowerCase();
-                    return cleanMyUsername.isNotEmpty &&
-                        authorUname == cleanMyUsername;
-                  }).toList();
-
-            final now = DateTime.now();
-            final filteredReports = sourceReports
-                .where((r) => _isInPeriod(r, _selectedPeriod, now))
-                .toList();
-
-            allTimeReportsCount = sourceReports.length;
-            totalReports = filteredReports.length;
-            totalUpvotes = filteredReports.fold<int>(
-              0,
-              (acc, curr) => acc + curr.upvoteCount,
-            );
-            reportsThisMonth = sourceReports
-                .where((r) => _isInPeriod(r, StatsPeriod.bulanIni, now))
-                .length;
-
-            ReportModel? top;
-            if (filteredReports.isNotEmpty) {
-              final sortedByUpvotes = List<ReportModel>.from(filteredReports)
-                ..sort((a, b) => b.upvoteCount.compareTo(a.upvoteCount));
-              top = sortedByUpvotes.first;
-            }
-            mostUpvotedReport = top;
-
-            conditionReports = filteredReports
-                .where((r) => r.badgeLabel == 'Kondisi Kampus')
-                .length;
-            infoReports = filteredReports
-                .where((r) => ReportCategories.isImportantInfo(r.badgeLabel))
-                .length;
-
-            series = _buildChartSeries(
-              period: _selectedPeriod,
-              filteredReports: filteredReports,
-              now: now,
-            );
-          }
+          final stats = _viewModel.stats;
+          final error = _viewModel.error;
 
           return Stack(
             children: [
@@ -216,7 +71,7 @@ class _PersonalStatsDashboardScreenState
               Positioned.fill(
                 child: RefreshIndicator(
                   edgeOffset: topPadding + 64,
-                  onRefresh: _refreshStats,
+                  onRefresh: _viewModel.refresh,
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(
                       parent: BouncingScrollPhysics(),
@@ -230,31 +85,25 @@ class _PersonalStatsDashboardScreenState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (repo.isLoadingStats)
+                        if (_viewModel.isLoading)
                           const Padding(
                             padding: EdgeInsets.only(bottom: 12),
                             child: LinearProgressIndicator(minHeight: 2),
                           ),
-                        // FR-B6: gagal memuat dan belum pernah ada data dari backend.
-                        // Jangan tampilkan angka tebakan atau keadaan "belum ada laporan".
-                        if (!repo.isLoadingStats &&
-                            repo.statsError != null &&
-                            !repo.hasLoadedStats)
-                          _buildStatsErrorState(
-                            context,
-                            isDark,
-                            repo.statsError!,
-                          )
-                        else if (!repo.isLoadingStats &&
-                            allTimeReportsCount == 0)
+                        // Angka hanya ditampilkan jika berasal dari server.
+                        if (stats == null) ...[
+                          if (error != null)
+                            _buildStatsErrorState(context, isDark, error)
+                          else if (!_viewModel.isLoading)
+                            _buildNewUserEmptyState(context, isDark),
+                        ] else if (!_viewModel.isLoading &&
+                            stats.allTimeReports == 0)
                           _buildNewUserEmptyState(context, isDark)
                         else ...[
-                          // Data periode ini gagal diperbarui, tetapi daftar laporan
-                          // dari backend sudah ada: beri tahu angka mungkin belum terbaru.
-                          if (!repo.isLoadingStats &&
-                              repo.statsError != null &&
-                              backendStats == null)
-                            _buildStatsStaleBanner(context, repo.statsError!),
+                          // Periode ini gagal diperbarui: angkanya mungkin
+                          // belum yang terbaru.
+                          if (_viewModel.isStale)
+                            _buildStatsStaleBanner(context, error!),
                           // 1. Selector Periode Waktu
                           _buildPeriodSelector(context, isDark),
 
@@ -264,9 +113,9 @@ class _PersonalStatsDashboardScreenState
                           _buildPrimaryMetrics(
                             context: context,
                             isDark: isDark,
-                            totalReports: totalReports,
-                            totalUpvotes: totalUpvotes,
-                            reportsThisMonth: reportsThisMonth,
+                            totalReports: stats.totalReports,
+                            totalUpvotes: stats.totalUpvotesReceived,
+                            reportsThisMonth: stats.reportsThisMonth,
                           ),
 
                           const SizedBox(height: 12),
@@ -275,7 +124,7 @@ class _PersonalStatsDashboardScreenState
                           _buildUpvoteChartCard(
                             context: context,
                             isDark: isDark,
-                            series: series,
+                            stats: stats,
                           ),
 
                           const SizedBox(height: 12),
@@ -284,9 +133,9 @@ class _PersonalStatsDashboardScreenState
                           _buildCategoryRatioSection(
                             context: context,
                             isDark: isDark,
-                            conditionCount: conditionReports,
-                            infoCount: infoReports,
-                            total: totalReports,
+                            conditionCount: stats.kondisiKampusCount,
+                            infoCount: stats.informasiPentingCount,
+                            total: stats.totalReports,
                           ),
 
                           const SizedBox(height: 16),
@@ -295,7 +144,7 @@ class _PersonalStatsDashboardScreenState
                           _buildMostUpvotedReportCard(
                             context: context,
                             isDark: isDark,
-                            topReport: mostUpvotedReport,
+                            topReport: stats.topReport,
                           ),
                         ],
                       ],
@@ -348,7 +197,7 @@ class _PersonalStatsDashboardScreenState
                                       ),
                                     ),
                                     Text(
-                                      'Dashboard Kontribusi @${profile.username.replaceAll('@', '')}',
+                                      'Dashboard Kontribusi @${_viewModel.username}',
                                       style: HomeTextStyles.labelSm.copyWith(
                                         color:
                                             AppPalette.textSecondary(context),
@@ -372,128 +221,6 @@ class _PersonalStatsDashboardScreenState
         },
       ),
     );
-  }
-
-  // ═════════════════════════════════════════════════════════════════════════
-  // Data Grafik
-  // ═════════════════════════════════════════════════════════════════════════
-
-  static const List<String> _dayLabels = [
-    'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min',
-  ];
-
-  static const List<String> _monthLabels = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
-  ];
-
-  /// Menyusun seri upvote per titik waktu sesuai filter (Pendekatan 1).
-  ///
-  /// PENDEKATAN 1 (Backend Kirim Data Harian, Flutter Agregasi):
-  /// Backend cukup mengembalikan data agregasi harian per tanggal:
-  ///   [{ "date": "2026-10-27", "count": 12 }, ...]
-  ///
-  /// Flutter bertugas mengelompokkan data tanggal harian tersebut ke dalam:
-  /// - Minggu Ini  -> 7 hari (Sen s/d Min)
-  /// - Bulan Ini   -> 4-5 bucket minggu (Mgg 1: tgl 1-7, Mgg 2: tgl 8-14, dst.)
-  /// - Semua Waktu -> 2-12 bucket bulan (Jan, Feb, ...)
-  _ChartSeries _buildChartSeries({
-    required StatsPeriod period,
-    required List<ReportModel> filteredReports,
-    required DateTime now,
-  }) {
-    // 1. Ekstraksi data upvote harian (mensimulasikan respons harian dari backend)
-    // Key format: 'YYYY-MM-DD' -> total upvote pada tanggal tersebut
-    final Map<String, int> dailyUpvotes = {};
-    for (final r in filteredReports) {
-      final d = r.createdAt ?? now;
-      final key = '${d.year.toString().padLeft(4, '0')}-'
-          '${d.month.toString().padLeft(2, '0')}-'
-          '${d.day.toString().padLeft(2, '0')}';
-      dailyUpvotes[key] = (dailyUpvotes[key] ?? 0) + r.upvoteCount;
-    }
-
-    final today = DateTime(now.year, now.month, now.day);
-
-    switch (period) {
-      case StatsPeriod.mingguIni:
-        // Rentang Senin (hari 1) s/d Minggu (hari 7) minggu kalender berjalan
-        final startOfWeek = today.subtract(Duration(days: now.weekday - 1));
-        final values = List<int>.filled(7, 0);
-        for (var i = 0; i < 7; i++) {
-          final targetDate = startOfWeek.add(Duration(days: i));
-          final key = '${targetDate.year.toString().padLeft(4, '0')}-'
-              '${targetDate.month.toString().padLeft(2, '0')}-'
-              '${targetDate.day.toString().padLeft(2, '0')}';
-          values[i] = dailyUpvotes[key] ?? 0;
-        }
-        return _ChartSeries(
-          unit: 'Hari',
-          labels: List<String>.from(_dayLabels),
-          values: values,
-        );
-
-      case StatsPeriod.bulanIni:
-        // Bulan kalender berjalan per tanggal (1 s/d 28/29/30/31 sesuai bulan berjalan)
-        final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
-        final values = List<int>.filled(daysInMonth, 0);
-
-        for (var day = 1; day <= daysInMonth; day++) {
-          final key = '${now.year.toString().padLeft(4, '0')}-'
-              '${now.month.toString().padLeft(2, '0')}-'
-              '${day.toString().padLeft(2, '0')}';
-          values[day - 1] = dailyUpvotes[key] ?? 0;
-        }
-
-        return _ChartSeries(
-          unit: 'Tanggal',
-          labels: List<String>.generate(daysInMonth, (i) => '${i + 1}'),
-          values: values,
-        );
-
-      case StatsPeriod.semuaWaktu:
-        final endMonth = DateTime(now.year, now.month);
-        var startMonth = endMonth;
-        for (final r in filteredReports) {
-          final d = r.createdAt ?? now;
-          final m = DateTime(d.year, d.month);
-          if (m.isBefore(startMonth)) startMonth = m;
-        }
-        var count = (endMonth.year - startMonth.year) * 12 +
-            endMonth.month -
-            startMonth.month +
-            1;
-        if (count > 12) {
-          count = 12;
-          startMonth = DateTime(endMonth.year, endMonth.month - 11);
-        }
-        if (count < 2) {
-          count = 2;
-          startMonth = DateTime(endMonth.year, endMonth.month - 1);
-        }
-
-        final values = List<int>.filled(count, 0);
-        dailyUpvotes.forEach((dateKey, upvoteCount) {
-          final parts = dateKey.split('-');
-          if (parts.length == 3) {
-            final y = int.tryParse(parts[0]) ?? now.year;
-            final m = int.tryParse(parts[1]) ?? now.month;
-            final idx = (y - startMonth.year) * 12 + m - startMonth.month;
-            if (idx >= 0 && idx < count) {
-              values[idx] += upvoteCount;
-            }
-          }
-        });
-
-        return _ChartSeries(
-          unit: 'Bulan',
-          labels: List<String>.generate(count, (i) {
-            final m = DateTime(startMonth.year, startMonth.month + i);
-            return _monthLabels[m.month - 1];
-          }),
-          values: values,
-        );
-    }
   }
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -552,7 +279,7 @@ class _PersonalStatsDashboardScreenState
             width: double.infinity,
             height: 48,
             child: FilledButton.icon(
-              onPressed: _refreshStats,
+              onPressed: _viewModel.refresh,
               style: FilledButton.styleFrom(
                 backgroundColor: HomeColors.primary,
                 shape: RoundedRectangleBorder(
@@ -597,7 +324,7 @@ class _PersonalStatsDashboardScreenState
                 ),
               ),
               TextButton(
-                onPressed: _refreshStats,
+                onPressed: _viewModel.refresh,
                 child: const Text('Coba lagi'),
               ),
             ],
@@ -717,7 +444,7 @@ class _PersonalStatsDashboardScreenState
     required StatsPeriod period,
     required bool isDark,
   }) {
-    final isSelected = _selectedPeriod == period;
+    final isSelected = _viewModel.period == period;
 
     return Expanded(
       child: Semantics(
@@ -725,7 +452,7 @@ class _PersonalStatsDashboardScreenState
         selected: isSelected,
         label: 'Filter periode $label',
         child: GestureDetector(
-          onTap: () => _selectPeriod(period),
+          onTap: () => _viewModel.selectPeriod(period),
           behavior: HitTestBehavior.opaque,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
@@ -779,7 +506,7 @@ class _PersonalStatsDashboardScreenState
             isDark: isDark,
             title: 'Laporan Terbit',
             value: '$totalReports',
-            unit: _selectedPeriod == StatsPeriod.semuaWaktu
+            unit: _viewModel.period == StatsPeriod.semuaWaktu
                 ? '+$reportsThisMonth bulan ini'
                 : 'laporan',
             icon: Icons.campaign_rounded,
@@ -884,12 +611,12 @@ class _PersonalStatsDashboardScreenState
   Widget _buildUpvoteChartCard({
     required BuildContext context,
     required bool isDark,
-    required _ChartSeries series,
+    required PersonalStatsData stats,
   }) {
-    final isEmpty = series.values.every((v) => v == 0);
+    final isEmpty = stats.trendValues.every((v) => v == 0);
     final semanticsPoints = List<String>.generate(
-      series.values.length,
-      (i) => '${series.labels[i]}: ${series.values[i]}',
+      stats.trendValues.length,
+      (i) => '${stats.trendLabels[i]}: ${stats.trendValues[i]}',
     ).join(', ');
 
     return Container(
@@ -910,7 +637,7 @@ class _PersonalStatsDashboardScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'UPVOTE DITERIMA PER ${series.unit.toUpperCase()}',
+            'UPVOTE DITERIMA PER ${stats.trendUnit.toUpperCase()}',
             style: HomeTextStyles.labelSm.copyWith(
               letterSpacing: 0.8,
               color: AppPalette.textSecondary(context),
@@ -919,16 +646,16 @@ class _PersonalStatsDashboardScreenState
           ),
           const SizedBox(height: 12),
           Semantics(
-            label: 'Grafik garis upvote diterima per ${series.unit.toLowerCase()}. '
+            label: 'Grafik garis upvote diterima per ${stats.trendUnit.toLowerCase()}. '
                 '${isEmpty ? 'Belum ada upvote pada periode ini.' : semanticsPoints}',
             child: ExcludeSemantics(
               child: SizedBox(
                 height: 130,
                 width: double.infinity,
                 child: CustomPaint(
-                  painter: _UpvoteLineChartPainter(
-                    values: series.values,
-                    labels: series.labels,
+                  painter: UpvoteLineChartPainter(
+                    values: stats.trendValues,
+                    labels: stats.trendLabels,
                     lineColor: _kUpvoteGreen,
                     gridColor: AppPalette.divider(context),
                     pointFillColor: AppPalette.surface(context),
@@ -1166,7 +893,7 @@ class _PersonalStatsDashboardScreenState
                     builder: (_) => ReportDetailScreen(report: topReport),
                   ),
                 );
-                if (mounted) _refreshStats();
+                if (mounted) _viewModel.refresh();
               },
               behavior: HitTestBehavior.opaque,
               child: Container(
@@ -1181,10 +908,7 @@ class _PersonalStatsDashboardScreenState
                         width: 64,
                         height: 64,
                         child: topReport.imageUrl != null
-                            ? _buildAdaptiveImage(
-                                topReport.imageUrl!,
-                                topReport.badgeLabel == 'Kondisi Kampus',
-                              )
+                            ? ReportThumbnail(source: topReport.imageUrl!, isCondition: topReport.badgeLabel == 'Kondisi Kampus')
                             : Container(
                                 color: HomeColors.surfaceVariant,
                                 child: const Icon(
@@ -1260,253 +984,5 @@ class _PersonalStatsDashboardScreenState
           ),
       ],
     );
-  }
-
-  Widget _buildAdaptiveImage(String pathOrUrl, bool isCondition) {
-    if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
-      return Image.network(
-        pathOrUrl,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => Icon(
-          isCondition ? Icons.apartment_rounded : Icons.campaign_rounded,
-          color: HomeColors.primaryContainer,
-        ),
-      );
-    }
-    if (pathOrUrl.startsWith('assets/')) {
-      return Image.asset(
-        pathOrUrl,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => Icon(
-          isCondition ? Icons.apartment_rounded : Icons.campaign_rounded,
-          color: HomeColors.primaryContainer,
-        ),
-      );
-    }
-    return Image.file(
-      File(pathOrUrl),
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => Icon(
-        isCondition ? Icons.apartment_rounded : Icons.campaign_rounded,
-        color: HomeColors.primaryContainer,
-      ),
-    );
-  }
-}
-
-/// Seri data grafik upvote (label sumbu X + nilai per titik).
-class _ChartSeries {
-  const _ChartSeries({
-    required this.unit,
-    required this.labels,
-    required this.values,
-  });
-
-  /// Satuan granularitas: "Hari", "Minggu", atau "Bulan".
-  final String unit;
-  final List<String> labels;
-  final List<int> values;
-}
-
-/// Grafik garis upvote sederhana tanpa dependency tambahan.
-class _UpvoteLineChartPainter extends CustomPainter {
-  _UpvoteLineChartPainter({
-    required this.values,
-    required this.labels,
-    required this.lineColor,
-    required this.gridColor,
-    required this.pointFillColor,
-    required this.labelStyle,
-    required this.valueStyle,
-  });
-
-  final List<int> values;
-  final List<String> labels;
-  final Color lineColor;
-  final Color gridColor;
-  final Color pointFillColor;
-  final TextStyle labelStyle;
-  final TextStyle valueStyle;
-
-  static const List<int> _stepCandidates = [
-    1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000,
-  ];
-
-  TextPainter _layoutText(String text, TextStyle style) {
-    return TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (values.isEmpty) return;
-
-    // ── Skala sumbu Y yang rapi ──────────────────────────────────────
-    final maxVal = values.fold<int>(0, (a, b) => b > a ? b : a);
-    var step = _stepCandidates.last;
-    for (final c in _stepCandidates) {
-      if (c * 4 >= maxVal) {
-        step = c;
-        break;
-      }
-    }
-    final intervals = maxVal == 0 ? 4 : ((maxVal + step - 1) ~/ step);
-    final yMax = step * (intervals < 1 ? 1 : intervals);
-    final tickCount = yMax ~/ step;
-
-    // ── Area plot ────────────────────────────────────────────────────
-    final yLabelPainters = List<TextPainter>.generate(
-      tickCount + 1,
-      (i) => _layoutText('${step * i}', labelStyle),
-    );
-    final yLabelWidth = yLabelPainters.fold<double>(
-      0,
-      (a, tp) => tp.width > a ? tp.width : a,
-    );
-    const topPad = 18.0;
-    const bottomPad = 18.0;
-    const rightPad = 10.0;
-    final leftPad = yLabelWidth + 8;
-
-    final plotLeft = leftPad;
-    final plotRight = size.width - rightPad;
-    final plotTop = topPad;
-    final plotBottom = size.height - bottomPad;
-    final plotWidth = plotRight - plotLeft;
-    final plotHeight = plotBottom - plotTop;
-    if (plotWidth <= 0 || plotHeight <= 0) return;
-
-    // ── Gridlines & label sumbu Y ────────────────────────────────────
-    final gridPaint = Paint()
-      ..color = gridColor
-      ..strokeWidth = 1;
-    for (var i = 0; i <= tickCount; i++) {
-      final y = plotBottom - plotHeight * (i / tickCount);
-      canvas.drawLine(Offset(plotLeft, y), Offset(plotRight, y), gridPaint);
-      final tp = yLabelPainters[i];
-      tp.paint(canvas, Offset(leftPad - 6 - tp.width, y - tp.height / 2));
-    }
-
-    // ── Titik data ───────────────────────────────────────────────────
-    final n = values.length;
-    final points = List<Offset>.generate(n, (i) {
-      final x = n == 1 ? plotLeft + plotWidth / 2 : plotLeft + plotWidth * (i / (n - 1));
-      final y = plotBottom - plotHeight * (values[i] / yMax);
-      return Offset(x, y);
-    });
-
-    // ── Area semi-transparan di bawah garis ──────────────────────────
-    final areaPath = Path()..moveTo(points.first.dx, plotBottom);
-    for (final p in points) {
-      areaPath.lineTo(p.dx, p.dy);
-    }
-    areaPath
-      ..lineTo(points.last.dx, plotBottom)
-      ..close();
-    final areaPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          lineColor.withValues(alpha: 0.28),
-          lineColor.withValues(alpha: 0.02),
-        ],
-      ).createShader(Rect.fromLTRB(plotLeft, plotTop, plotRight, plotBottom));
-    canvas.drawPath(areaPath, areaPaint);
-
-    // ── Garis ────────────────────────────────────────────────────────
-    final linePath = Path()..moveTo(points.first.dx, points.first.dy);
-    for (var i = 1; i < n; i++) {
-      linePath.lineTo(points[i].dx, points[i].dy);
-    }
-    canvas.drawPath(
-      linePath,
-      Paint()
-        ..color = lineColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
-        ..strokeJoin = StrokeJoin.round
-        ..strokeCap = StrokeCap.round,
-    );
-
-    // ── Titik tiap data (titik terakhir lebih besar) ─────────────────
-    final isDense = n > 15;
-    final dotFill = Paint()..color = pointFillColor;
-    final dotStroke = Paint()
-      ..color = lineColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-
-    if (!isDense) {
-      for (var i = 0; i < n - 1; i++) {
-        canvas.drawCircle(points[i], 3, dotFill);
-        canvas.drawCircle(points[i], 3, dotStroke);
-      }
-    } else {
-      // Pada tampilan padat (misal 30/31 hari), hanya sorot titik bernilai > 0 agar tidak bertumpuk
-      for (var i = 0; i < n - 1; i++) {
-        if (values[i] > 0) {
-          canvas.drawCircle(points[i], 2.5, dotFill);
-          canvas.drawCircle(points[i], 2.5, dotStroke);
-        }
-      }
-    }
-
-    final last = points.last;
-    canvas.drawCircle(last, isDense ? 5 : 6, Paint()..color = lineColor);
-    canvas.drawCircle(
-      last,
-      isDense ? 5 : 6,
-      Paint()
-        ..color = pointFillColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-
-    // Angka pada titik terakhir
-    final valueTp = _layoutText('${values.last}', valueStyle);
-    var valueX = last.dx - valueTp.width / 2;
-    if (valueX + valueTp.width > size.width) {
-      valueX = size.width - valueTp.width;
-    }
-    final valueY = (last.dy - 10 - valueTp.height).clamp(0.0, size.height);
-    valueTp.paint(canvas, Offset(valueX, valueY));
-
-    // ── Label sumbu X ────────────────────────────────────────────────
-    final spacing = n > 1 ? plotWidth / (n - 1) : plotWidth;
-    for (var i = 0; i < n; i++) {
-      if (isDense) {
-        // Tampilkan label tanggal pada: tgl 1, kelipatan 5 (5, 10, 15, 20, 25), dan hari terakhir (28/30/31)
-        final dayNum = i + 1;
-        final isLast = i == n - 1;
-        final isMilestone = dayNum == 1 || dayNum % 5 == 0;
-        if (!isLast && !isMilestone) continue;
-        if (!isLast && dayNum == 30 && n == 31) continue; // Jangan tabrak tgl 31
-      } else {
-        final every = spacing < 24 ? 2 : 1;
-        final isLast = i == n - 1;
-        if (!isLast && i % every != 0) continue;
-        if (every > 1 && !isLast && i == n - 2) continue;
-      }
-      final tp = _layoutText(labels[i], labelStyle);
-      var x = points[i].dx - tp.width / 2;
-      if (x < plotLeft - 4) x = plotLeft - 4;
-      if (x + tp.width > size.width) x = size.width - tp.width;
-      tp.paint(canvas, Offset(x, plotBottom + 4));
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _UpvoteLineChartPainter oldDelegate) {
-    return oldDelegate.values.toString() != values.toString() ||
-        oldDelegate.labels.toString() != labels.toString() ||
-        oldDelegate.lineColor != lineColor ||
-        oldDelegate.gridColor != gridColor ||
-        oldDelegate.pointFillColor != pointFillColor ||
-        oldDelegate.labelStyle != labelStyle ||
-        oldDelegate.valueStyle != valueStyle;
   }
 }

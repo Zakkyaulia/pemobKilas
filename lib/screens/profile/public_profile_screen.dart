@@ -6,14 +6,14 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/home_colors.dart';
 import '../../theme/home_text_styles.dart';
-import '../home/data/report_repository.dart';
-import 'data/public_profile_repository.dart';
 import '../../utils/profile_link.dart';
 import '../home/models/report_model.dart';
 import '../home/report_detail_screen.dart';
 
 import 'data/campus_users_data.dart';
+import 'view_models/public_profile_view_model.dart';
 import '../../utils/app_snackbar.dart';
+import '../../widgets/profile/report_thumbnail.dart';
 import '../../widgets/profile/stat_metric_card.dart';
 
 /// Halaman Profil Publik Mahasiswa (FR-16 & FR-B5).
@@ -40,6 +40,7 @@ class PublicProfileScreen extends StatefulWidget {
     this.bio = '',
     this.avatarBgColor,
     this.avatarFgColor,
+    this.viewModel,
   });
 
   /// Factory untuk membuat [PublicProfileScreen] dari sebuah [ReportModel].
@@ -80,61 +81,58 @@ class PublicProfileScreen extends StatefulWidget {
   final Color? avatarBgColor;
   final Color? avatarFgColor;
 
+  /// Opsional: injeksi [PublicProfileViewModel] untuk pengujian widget.
+  final PublicProfileViewModel? viewModel;
+
   @override
   State<PublicProfileScreen> createState() => _PublicProfileScreenState();
 }
 
 class _PublicProfileScreenState extends State<PublicProfileScreen> {
-  late final PublicProfileRepository _repo;
+  late final PublicProfileViewModel _viewModel;
   final ScrollController _scrollController = ScrollController();
-  int _revision = 0;
-  String get name => _repo.profile?.name ?? widget.name;
+  String get name => _viewModel.profile?.name ?? widget.name;
   String get username =>
-      _repo.profile?.displayUsername ??
+      _viewModel.profile?.displayUsername ??
       '@${widget.username.replaceFirst(RegExp(r'^@'), '')}';
   String? get avatarUrl =>
-      _repo.profile == null ? widget.avatarUrl : _repo.profile!.avatarUrl;
-  String? get initials => _repo.profile?.initials ?? widget.initials;
-  String? get jurusan => _repo.profile?.jurusan;
-  String? get fakultas => _repo.profile?.fakultas;
-  String get bio => _repo.profile?.bio ?? '';
+      _viewModel.profile == null ? widget.avatarUrl : _viewModel.profile!.avatarUrl;
+  String? get initials => _viewModel.profile?.initials ?? widget.initials;
+  String? get jurusan => _viewModel.profile?.jurusan;
+  String? get fakultas => _viewModel.profile?.fakultas;
+  String get bio => _viewModel.profile?.bio ?? '';
   Color? get avatarBgColor =>
-      _repo.profile?.avatarBgColor ?? widget.avatarBgColor;
+      _viewModel.profile?.avatarBgColor ?? widget.avatarBgColor;
   Color? get avatarFgColor =>
-      _repo.profile?.avatarFgColor ?? widget.avatarFgColor;
+      _viewModel.profile?.avatarFgColor ?? widget.avatarFgColor;
   String get _displayInitials =>
       initials?.isNotEmpty == true ? initials! : 'UN';
 
   @override
   void initState() {
     super.initState();
-    _repo = PublicProfileRepository(username: widget.username);
-    _revision = ReportRepository.instance.contentRevision;
-    ReportRepository.instance.addListener(_onContentChanged);
+    _viewModel =
+        widget.viewModel ?? PublicProfileViewModel(username: widget.username);
     _scrollController.addListener(_onScroll);
-    _repo.refresh();
-  }
-
-  void _onContentChanged() {
-    final revision = ReportRepository.instance.contentRevision;
-    if (_revision == revision) return;
-    _revision = revision;
-    _repo.refresh();
+    if (widget.viewModel == null) {
+      _viewModel.refresh();
+    }
   }
 
   void _onScroll() {
     if (_scrollController.hasClients &&
         _scrollController.position.extentAfter < 300 &&
-        _repo.reportsError == null) {
-      _repo.loadMore();
+        _viewModel.reportsError == null) {
+      _viewModel.loadMore();
     }
   }
 
   @override
   void dispose() {
-    ReportRepository.instance.removeListener(_onContentChanged);
     _scrollController.dispose();
-    _repo.dispose();
+    if (widget.viewModel == null) {
+      _viewModel.dispose();
+    }
     super.dispose();
   }
 
@@ -163,11 +161,11 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _repo,
+    animation: _viewModel,
     builder: (context, _) {
       final isDark = AppPalette.isDark(context);
-      final profile = _repo.profile;
-      final userReports = _repo.reports;
+      final profile = _viewModel.profile;
+      final userReports = _viewModel.reports;
       return Scaffold(
         backgroundColor: AppPalette.canvas(context),
         appBar: AppBar(
@@ -182,19 +180,19 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           ],
         ),
         body: RefreshIndicator(
-          onRefresh: _repo.refresh,
+          onRefresh: _viewModel.refresh,
           child: ListView(
             controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(AppSpacing.lg),
             children: [
-              if (_repo.loading) const LinearProgressIndicator(),
-              if (_repo.error != null)
+              if (_viewModel.loading) const LinearProgressIndicator(),
+              if (_viewModel.error != null)
                 _notice(
                   profile == null
-                      ? _repo.error!
-                      : '${_repo.error!}\nData terakhir masih ditampilkan.',
-                  () => _repo.refresh(),
+                      ? _viewModel.error!
+                      : '${_viewModel.error!}\nData terakhir masih ditampilkan.',
+                  () => _viewModel.refresh(),
                 ),
               if (profile != null) ...[
                 const SizedBox(height: 12),
@@ -212,29 +210,29 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                   style: HomeTextStyles.labelMd,
                 ),
                 const SizedBox(height: 12),
-                if (!_repo.loading &&
-                    _repo.reportsError == null &&
+                if (!_viewModel.loading &&
+                    _viewModel.reportsError == null &&
                     userReports.isEmpty)
                   _buildEmptyReportsState(context, isDark),
                 ...userReports.map(
                   (report) => _buildReportItem(context, report, isDark),
                 ),
-                if (_repo.loadingMore)
+                if (_viewModel.loadingMore)
                   const Center(child: CircularProgressIndicator()),
-                if (_repo.reportsError != null)
-                  _notice(_repo.reportsError!, () {
-                    if (_repo.reportsRefreshFailed) {
-                      _repo.refresh();
+                if (_viewModel.reportsError != null)
+                  _notice(_viewModel.reportsError!, () {
+                    if (_viewModel.reportsRefreshFailed) {
+                      _viewModel.refresh();
                     } else {
-                      _repo.loadMore();
+                      _viewModel.loadMore();
                     }
                   }),
-                if (_repo.hasMore &&
-                    !_repo.loading &&
-                    !_repo.loadingMore &&
-                    _repo.reportsError == null)
+                if (_viewModel.hasMore &&
+                    !_viewModel.loading &&
+                    !_viewModel.loadingMore &&
+                    _viewModel.reportsError == null)
                   TextButton(
-                    onPressed: _repo.loadMore,
+                    onPressed: _viewModel.loadMore,
                     child: const Text('Muat laporan berikutnya'),
                   ),
                 const SizedBox(height: 20),
@@ -437,7 +435,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                 builder: (context) => ReportDetailScreen(report: item),
               ),
             );
-            if (mounted) _repo.refresh();
+            if (mounted) _viewModel.refresh();
           },
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -453,7 +451,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                         ? const Color(0xFF13203A)
                         : const Color(0xFFE2E8F0),
                     child: item.imageUrl != null && item.imageUrl!.isNotEmpty
-                        ? _buildAdaptiveImage(item.imageUrl!, isCondition)
+                        ? ReportThumbnail(source: item.imageUrl!, isCondition: isCondition)
                         : Icon(
                             isCondition
                                 ? Icons.apartment_rounded
@@ -701,33 +699,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           color: avatarFgColor ?? HomeColors.primaryContainer,
         ),
       ),
-    );
-  }
-
-  Widget _buildAdaptiveImage(String pathOrUrl, bool isCondition) {
-    if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
-      return Image.network(
-        pathOrUrl,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => Icon(
-          isCondition ? Icons.apartment_rounded : Icons.campaign_rounded,
-          color: HomeColors.primaryContainer,
-        ),
-      );
-    }
-    if (pathOrUrl.startsWith('assets/')) {
-      return Image.asset(
-        pathOrUrl,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => Icon(
-          isCondition ? Icons.apartment_rounded : Icons.campaign_rounded,
-          color: HomeColors.primaryContainer,
-        ),
-      );
-    }
-    return Icon(
-      isCondition ? Icons.apartment_rounded : Icons.campaign_rounded,
-      color: HomeColors.primaryContainer,
     );
   }
 }

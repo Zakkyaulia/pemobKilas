@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 
-import '../../../services/report_api_service.dart';
-import '../../../services/user_api_service.dart';
+import '../../../services/report_api_service.dart' show ReportPage;
+import '../../../services/user_api_service.dart' show UserApiException;
+import '../../home/data/report_repository.dart';
 import '../../home/models/report_model.dart';
-import 'campus_users_data.dart';
+import '../data/campus_user_repository.dart';
+import '../data/campus_users_data.dart';
 
 typedef PublicReportsLoader = Future<ReportPage> Function({
   required String userId,
@@ -11,20 +13,22 @@ typedef PublicReportsLoader = Future<ReportPage> Function({
   required int limit,
 });
 
-/// Profil publik memiliki paginasi sendiri, tidak membaca atau mengganti feed.
-class PublicProfileRepository extends ChangeNotifier {
-  PublicProfileRepository({
+/// State Profil Publik (FR-B4): identitas, total, dan laporan berpaginasi.
+///
+/// Paginasinya sendiri, tidak membaca atau mengganti feed Timeline.
+class PublicProfileViewModel extends ChangeNotifier {
+  PublicProfileViewModel({
     required this.username,
     Future<CampusUserItem> Function(String)? loadUser,
     PublicReportsLoader? loadReports,
-  }) : _loadUser = loadUser ?? UserApiService.fetchUser,
-       _loadReports = loadReports ?? _defaultReports;
+  }) : _loadUser = loadUser ?? CampusUserRepository.instance.fetch,
+       _loadReports = loadReports ?? ReportRepository.instance.fetchByUser {
+    _revision = _feed.contentRevision;
+    _feed.addListener(_onContentChanged);
+  }
 
-  static Future<ReportPage> _defaultReports({
-    required String userId,
-    required int page,
-    required int limit,
-  }) => ReportApiService.getReports(userId: userId, page: page, limit: limit);
+  final ReportRepository _feed = ReportRepository.instance;
+  late int _revision;
 
   final String username;
   final Future<CampusUserItem> Function(String) _loadUser;
@@ -40,6 +44,13 @@ class PublicProfileRepository extends ChangeNotifier {
   bool reportsRefreshFailed = false;
   int _page = 0;
   int _generation = 0;
+
+  /// Memuat ulang saat ada laporan yang dibuat, diubah, dihapus, atau di-upvote.
+  void _onContentChanged() {
+    if (_revision == _feed.contentRevision) return;
+    _revision = _feed.contentRevision;
+    refresh();
+  }
 
   Future<void> refresh() async {
     final generation = ++_generation;
@@ -121,6 +132,7 @@ class PublicProfileRepository extends ChangeNotifier {
   @override
   void dispose() {
     ++_generation;
+    _feed.removeListener(_onContentChanged);
     super.dispose();
   }
 }

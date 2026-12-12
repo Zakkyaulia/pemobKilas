@@ -11,6 +11,7 @@ import '../../theme/home_shadows.dart';
 import '../../theme/home_text_styles.dart';
 import '../../services/auth_session_service.dart';
 import '../auth/login_screen.dart';
+import '../home/data/report_repository.dart';
 import 'data/user_profile_repository.dart';
 import 'testing/testing_menu_screen.dart';
 
@@ -502,6 +503,7 @@ class _LogoutButton extends StatelessWidget {
                 await notificationService.resetSession();
                 await AuthSessionService.clearSession();
                 UserProfileRepository.instance.resetOnLogout();
+                ReportRepository.instance.resetOnLogout();
 
                 // Navigasi ke LoginScreen & bersihkan riwayat stack
                 if (!context.mounted) return;

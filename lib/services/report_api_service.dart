@@ -37,6 +37,7 @@ class ReportPage {
 
 /// Service layer HTTP untuk berinteraksi dengan REST API backend KILAS (`/api/reports`).
 abstract final class ReportApiService {
+  static final http.Client _client = http.Client();
   static String get _baseUrl => AppConfig.baseUrl;
 
   /// MIME type & ekstensi media berdasarkan ekstensi path, mimeHint, atau magic bytes.
@@ -203,7 +204,7 @@ abstract final class ReportApiService {
     final headers = await _authHeaders(json: false);
 
     try {
-      final response = await http
+      final response = await _client
           .get(uri, headers: headers)
           .timeout(AppConfig.requestTimeout);
 
@@ -238,7 +239,7 @@ abstract final class ReportApiService {
   /// Seluruh titik peta, independen dari halaman dan filter feed.
   static Future<List<ReportGeoData>> getMapReports() async {
     try {
-      final response = await http
+      final response = await _client
           .get(
             Uri.parse('$_baseUrl/api/reports/map'),
             headers: await _authHeaders(json: false),
@@ -263,7 +264,7 @@ abstract final class ReportApiService {
     final headers = await _authHeaders(json: false);
 
     try {
-      final response = await http
+      final response = await _client
           .get(uri, headers: headers)
           .timeout(AppConfig.requestTimeout);
 
@@ -356,9 +357,9 @@ abstract final class ReportApiService {
     }
 
     try {
-      final streamedResponse = await request.send().timeout(
-        const Duration(seconds: 40),
-      );
+      final streamedResponse = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 40));
       final response = await http.Response.fromStream(streamedResponse);
 
       final body = jsonDecode(response.body) as Map<String, dynamic>;
@@ -407,7 +408,7 @@ abstract final class ReportApiService {
     };
 
     try {
-      final response = await http
+      final response = await _client
           .put(uri, headers: headers, body: jsonEncode(payload))
           .timeout(const Duration(seconds: 20));
 
@@ -430,7 +431,7 @@ abstract final class ReportApiService {
     final headers = await _authHeaders(json: false);
 
     try {
-      final response = await http
+      final response = await _client
           .delete(uri, headers: headers)
           .timeout(AppConfig.requestTimeout);
 
@@ -453,7 +454,7 @@ abstract final class ReportApiService {
     final headers = await _authHeaders(json: false);
 
     try {
-      final response = await http
+      final response = await _client
           .post(uri, headers: headers)
           .timeout(AppConfig.requestTimeout);
 
@@ -480,7 +481,7 @@ abstract final class ReportApiService {
     final headers = await _authHeaders(json: false);
 
     try {
-      final response = await http
+      final response = await _client
           .post(uri, headers: headers)
           .timeout(AppConfig.requestTimeout);
 
@@ -509,7 +510,7 @@ abstract final class ReportApiService {
     final headers = await _authHeaders(json: false);
 
     try {
-      final response = await http
+      final response = await _client
           .get(uri, headers: headers)
           .timeout(AppConfig.requestTimeout);
 
