@@ -86,8 +86,9 @@ abstract final class ReportShareHelper {
     ReportModel report,
   ) async {
     Rect? origin;
-    final box = context.findRenderObject() as RenderBox?;
-    if (box != null && box.hasSize) {
+    // Dari Beranda, context milik sliver sehingga bukan RenderBox: jangan di-cast.
+    final box = context.findRenderObject();
+    if (box is RenderBox && box.hasSize) {
       origin = box.localToGlobal(Offset.zero) & box.size;
     }
 

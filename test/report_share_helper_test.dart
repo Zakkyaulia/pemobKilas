@@ -92,5 +92,43 @@ void main() {
       expect(sharedSubject, 'AC Ruang Kuliah GKB C 204 bocor');
       expect(sharedText, contains('https://kilas-api.onrender.com/p/rep-123'));
     });
+
+    testWidgets('Bagikan tetap jalan dari daftar sliver (Beranda)', (
+      tester,
+    ) async {
+      String? sharedText;
+      ReportShareHelper.setShareExecutorForTesting(({
+        required String text,
+        String? subject,
+        Rect? sharePositionOrigin,
+      }) async {
+        sharedText = text;
+      });
+
+      // Context milik sliver: render object-nya bukan RenderBox.
+      late BuildContext sliverContext;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                Builder(
+                  builder: (context) {
+                    sliverContext = context;
+                    return SliverList.list(children: const [Text('Laporan')]);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      await ReportShareHelper.shareViaSystemSheet(
+        sliverContext,
+        _sampleReport(),
+      );
+      expect(sharedText, contains('/p/rep-123'));
+    });
   });
 }
