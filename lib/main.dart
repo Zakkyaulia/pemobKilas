@@ -13,6 +13,7 @@ import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_theme_controller.dart';
 import 'theme/home_colors.dart';
+import 'widgets/home/video_player_box.dart';
 
 /// Kunci navigator global untuk navigasi saat notifikasi ditekan.
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -69,6 +70,7 @@ class KilasApp extends StatelessWidget {
           title: 'KILAS',
           debugShowCheckedModeBanner: false,
           navigatorKey: navigatorKey,
+          navigatorObservers: [videoRouteObserver],
           themeMode: currentMode,
           theme: AppTheme.light.copyWith(
             extensions: <ThemeExtension<dynamic>>[StatusColors.light],

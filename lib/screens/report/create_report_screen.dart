@@ -88,12 +88,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   GpsLockStatus _gpsStatus = GpsLockStatus.initial;
   String _locationName = 'Menghubungkan ke sensor GPS...';
 
-  /// Nama tempat hasil reverse geocoding. `null` jika belum/gagal didapat —
-  /// [_locationName] hanya label status UI dan tidak pernah disimpan.
+  /// Koordinat GPS yang tersimpan sebagai label lokasi laporan.
   String? _resolvedLocationName;
-
-  /// Permintaan reverse geocoding yang sedang berjalan (ditunggu saat submit).
-  Future<String?>? _pendingGeocode;
   String _coordinates = '';
   double? _latitude;
   double? _longitude;
@@ -101,10 +97,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   String? _gpsErrorMessage;
   bool _isInCampusArea = true;
 
-  /// Form terkunci jika GPS terkunci di luar batas kampus — hanya tombol
-  /// Refresh lokasi yang tetap aktif.
+  /// Form terkunci jika Fake GPS terdeteksi atau GPS terkunci di luar batas
+  /// kampus — hanya tombol Refresh lokasi yang tetap aktif.
   bool get _isFormLocked =>
-      _gpsStatus == GpsLockStatus.locked && !_isInCampusArea;
+      _gpsStatus == GpsLockStatus.fakeGpsDetected ||
+      (_gpsStatus == GpsLockStatus.locked && !_isInCampusArea);
   bool _allowPopWithoutPrompt = false;
   bool _isSubmitting = false;
 
@@ -157,9 +154,13 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       }
     }
     if (draft.latitude != null && draft.longitude != null) {
-      _resolvedLocationName = draft.locationName;
-      _locationName = draft.locationName ?? 'Titik GPS tersimpan dari draft';
-      _coordinates = draft.coordinates ?? '';
+      final formattedCoords =
+          (draft.coordinates != null && draft.coordinates!.isNotEmpty)
+              ? draft.coordinates!
+              : '${draft.latitude!.toStringAsFixed(6)}, ${draft.longitude!.toStringAsFixed(6)}';
+      _resolvedLocationName = formattedCoords;
+      _locationName = formattedCoords;
+      _coordinates = formattedCoords;
       _latitude = draft.latitude;
       _longitude = draft.longitude;
       _gpsStatus = GpsLockStatus.locked;
@@ -737,13 +738,14 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   }
 
   /// Mengunci titik koordinat GPS pengguna secara nyata via LocationService.
+  /// Menggunakan koordinat langsung (tanpa reverse geocoding nama tempat)
+  /// dan menolak lokasi palsu (Fake GPS / Mock Location).
   Future<void> _lockGpsPosition() async {
     if (!mounted) return;
     setState(() {
       _gpsStatus = GpsLockStatus.locating;
       _locationName = 'Mengunci sinyal satelit GPS...';
       _resolvedLocationName = null;
-      _pendingGeocode = null;
       _gpsErrorMessage = null;
     });
 
@@ -762,7 +764,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         _longitude = lng;
         _accuracy = acc;
         _coordinates = formattedCoords;
-        _locationName = 'Mencari detail lokasi...';
+        _resolvedLocationName = formattedCoords;
+        _locationName = formattedCoords;
         _gpsErrorMessage = null;
         // Batas wilayah kampus Unand (polygon, sama dengan peta hotspot)
         _isInCampusArea = CampusBoundary.contains(LatLng(lat, lng));
@@ -773,22 +776,20 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         _showErrorSnackBar(
             'Lokasi Anda berada di luar area kampus UNAND. Form laporan dinonaktifkan — tekan Refresh setelah berada di dalam area kampus.');
       }
-
-      // Lakukan reverse geocoding untuk nama gedung/jalan yang ramah pengguna
-      final geocode = LocationService.instance.reverseGeocode(lat, lng);
-      _pendingGeocode = geocode;
-      final resolvedName = await geocode;
-      // Abaikan hasil usang jika GPS sudah dikunci ulang.
-      if (!mounted || !identical(_pendingGeocode, geocode)) return;
-
+    } on FakeGpsDetectedException catch (e) {
+      if (!mounted) return;
       setState(() {
-        if (resolvedName != null && resolvedName.isNotEmpty) {
-          _resolvedLocationName = resolvedName;
-          _locationName = resolvedName;
-        } else {
-          _locationName = 'Titik GPS Akurat (Lat: ${lat.toStringAsFixed(5)}, Lng: ${lng.toStringAsFixed(5)})';
-        }
+        _gpsStatus = GpsLockStatus.fakeGpsDetected;
+        _latitude = null;
+        _longitude = null;
+        _accuracy = null;
+        _coordinates = '';
+        _resolvedLocationName = null;
+        _gpsErrorMessage = e.message;
+        _locationName = 'Lokasi Palsu (Fake GPS) Terdeteksi';
       });
+      FocusScope.of(context).unfocus();
+      _showErrorSnackBar(e.message);
     } on GpsServiceDisabledException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -1078,18 +1079,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
       if (confirmed != true) return;
 
-      // Jika nama lokasi masih dicari, tunggu hasilnya (maks. timeout geocoding)
-      // agar yang tersimpan bukan teks status seperti "Mencari detail lokasi...".
-      final pending = _pendingGeocode;
-      if (_resolvedLocationName == null && pending != null) {
-        final name = await pending;
-        if (!mounted) return;
-        if (identical(_pendingGeocode, pending) &&
-            name != null &&
-            name.isNotEmpty) {
-          _resolvedLocationName = name;
-        }
-      }
       await _executeSubmitReport(title, description);
     } finally {
       _isSubmitting = false;
@@ -2181,6 +2170,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
   /// Pesan tetap di bawah kartu GPS selama form terkunci.
   Widget _buildOutsideCampusNotice(BuildContext context, bool isDark) {
+    final isFakeGps = _gpsStatus == GpsLockStatus.fakeGpsDetected;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
@@ -2192,12 +2182,19 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.lock_outline_rounded, size: 18, color: AppColors.error),
+          Icon(
+            isFakeGps ? Icons.gpp_bad_rounded : Icons.lock_outline_rounded,
+            size: 18,
+            color: AppColors.error,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Form laporan dinonaktifkan karena Anda berada di luar area kampus UNAND. '
-              'Pindah ke dalam area kampus lalu tekan Refresh.',
+              isFakeGps
+                  ? 'Form laporan dinonaktifkan karena Fake GPS / Mock Location terdeteksi. '
+                      'Nonaktifkan aplikasi lokasi palsu lalu tekan Cek Ulang GPS.'
+                  : 'Form laporan dinonaktifkan karena Anda berada di luar area kampus UNAND. '
+                      'Pindah ke dalam area kampus lalu tekan Refresh.',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
@@ -2310,6 +2307,97 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   /// Card pencatatan lokasi GPS otomatis dengan border rapi.
   /// Card pencatatan lokasi GPS nyata dengan status dinamis & interaktif.
   Widget _buildGpsCard(BuildContext context, bool isDark) {
+    // ── 0. Tampilan ketika Fake GPS / Mock Location Terdeteksi ───────────────
+    if (_gpsStatus == GpsLockStatus.fakeGpsDetected) {
+      return Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF2A1515) : const Color(0xFFFEF2F2),
+          borderRadius: BorderRadius.circular(_kRadiusLg),
+          border: Border.all(
+            color: const Color(0xFFDC2626),
+            width: 1.4,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEE2E2),
+                    borderRadius: BorderRadius.circular(_kRadiusSm),
+                  ),
+                  child: const Center(
+                    child: Icon(
+                      Icons.gpp_bad_rounded,
+                      color: Color(0xFFDC2626),
+                      size: 22,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Fake GPS Terdeteksi',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFFDC2626),
+                          height: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _gpsErrorMessage ??
+                            'Lokasi palsu (Mock Location) terdeteksi. Matikan aplikasi Fake GPS lalu cek ulang.',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          color: AppPalette.textSecondary(context),
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFDC2626),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(_kRadiusSm),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+                onPressed: _lockGpsPosition,
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: Text(
+                  'Cek Ulang GPS',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     // ── 1. Tampilan ketika GPS Mati (Service Disabled) ───────────────────────
     if (_gpsStatus == GpsLockStatus.serviceDisabled) {
       return Container(
@@ -2668,7 +2756,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      _locationName,
+                      _coordinates.isNotEmpty ? _coordinates : _locationName,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -2678,10 +2766,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (_coordinates.isNotEmpty) ...[
+                    if (_accuracy != null) ...[
                       const SizedBox(height: 2),
                       Text(
-                        '$_coordinates${_accuracy != null ? " • ±${_accuracy!.toStringAsFixed(1)}m" : ""}',
+                        'Akurasi GPS ±${_accuracy!.toStringAsFixed(1)}m',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 11,
                           color: AppPalette.textSecondary(context),
