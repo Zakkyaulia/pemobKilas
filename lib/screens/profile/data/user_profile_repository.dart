@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../../../services/auth_session_service.dart';
 import '../../../services/user_api_service.dart';
@@ -270,31 +271,39 @@ class UserProfileRepository extends ChangeNotifier {
     }
   }
 
-  /// Mengubah data profil pengguna dan menyimpannya ke backend (`PATCH /api/users/me`).
-  /// Melempar [UserApiException] jika gagal agar UI menampilkan pesan error yang jelas.
+  /// Menyimpan perubahan profil ke server, lalu memperbarui tampilan dan sesi
+  /// lokal dengan data yang benar-benar tersimpan (FR-03).
+  ///
+  /// [photoPath] adalah path foto baru di perangkat. Melempar
+  /// [UserApiException] bila gagal; profil lama tetap dipakai.
   Future<void> updateProfile({
     String? nama,
     String? username,
     String? bio,
     String? fakultas,
     String? jurusan,
-    String? fotoProfil,
+    String? photoPath,
+    http.Client? client,
   }) async {
-    final updatedJson = await UserApiService.updateMyProfile(
+    final userId = _profile.userId;
+    final userJson = await UserApiService.updateProfile(
       nama: nama,
       username: username,
       bio: bio,
       fakultas: fakultas,
       jurusan: jurusan,
-      avatarFilePath: fotoProfil,
+      photoPath: photoPath,
+      client: client,
     );
+    // Pengguna sudah keluar/berganti akun selagi menunggu server.
+    if (_profile.userId != userId) return;
 
-    _profile = UserProfileModel.fromMap(updatedJson);
+    _profile = UserProfileModel.fromMap(userJson);
+    notifyListeners();
     await AuthSessionService.saveSession(
       identifier: _profile.email,
-      userData: updatedJson,
+      userData: userJson,
     );
-    notifyListeners();
   }
 
   /// Mengaktifkan / mematikan saklar pengingat harian & menyimpannya ke backend (FR-C1).

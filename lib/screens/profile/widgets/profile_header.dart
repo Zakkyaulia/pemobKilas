@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../../services/user_api_service.dart';
 import '../../../theme/app_palette.dart';
 import '../../../theme/app_spacing.dart';
 import '../../../theme/home_colors.dart';
 import '../../../theme/home_text_styles.dart';
+import '../../../services/user_api_service.dart';
 import '../data/user_profile_repository.dart';
 import '../models/user_profile_model.dart';
 import 'edit_profile_dialog.dart';
@@ -88,7 +88,7 @@ class ProfileHeader extends StatelessWidget {
                 icon: Icons.shield_outlined,
                 title: 'Kerahasiaan & Keamanan',
                 subtitle:
-                    'Foto profil disimpan secara aman pada perangkat dan hanya digunakan untuk identitas akun pelaporan kampus Anda.',
+                    'Foto profil disimpan di server KILAS dan dapat dilihat pengguna lain sebagai identitas akun pelaporan kampus Anda.',
               ),
               const SizedBox(height: 10),
               _buildPolicyItem(
@@ -181,25 +181,23 @@ class ProfileHeader extends StatelessWidget {
       );
 
       if (picked != null) {
-        try {
-          await UserProfileRepository.instance.updateProfile(
-            fotoProfil: picked.path,
-          );
-        } on UserApiException catch (e) {
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  e.message,
-                  style: HomeTextStyles.labelMd.copyWith(color: Colors.white),
-                ),
-                backgroundColor: const Color(0xFFDC2626),
-                behavior: SnackBarBehavior.floating,
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Mengunggah foto profil...',
+                style: HomeTextStyles.labelMd.copyWith(color: Colors.white),
               ),
-            );
-          }
-          return;
+              backgroundColor: const Color(0xFF334155),
+              behavior: SnackBarBehavior.floating,
+              // Ditutup saat hasilnya tiba.
+              duration: const Duration(minutes: 2),
+            ),
+          );
         }
+        await UserProfileRepository.instance.updateProfile(
+          photoPath: picked.path,
+        );
 
         UserProfileRepository.instance.addActivity(
           actionType: ActivityActionType.ubahLaporan,
@@ -208,6 +206,7 @@ class ProfileHeader extends StatelessWidget {
         );
 
         if (context.mounted) {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Row(
@@ -228,10 +227,11 @@ class ProfileHeader extends StatelessWidget {
       }
     } catch (e) {
       if (context.mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Gagal memilih foto: $e',
+              e is UserApiException ? e.message : 'Gagal memilih foto: $e',
               style: HomeTextStyles.labelMd.copyWith(color: Colors.white),
             ),
             backgroundColor: const Color(0xFFEF4444),
