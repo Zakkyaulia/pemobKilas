@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/home_colors.dart';
 import '../../theme/home_text_styles.dart';
+import '../../utils/report_share_helper.dart';
 import '../../utils/time_utils.dart';
 import '../../widgets/home/home_app_bar.dart';
 import '../../widgets/home/report_card.dart';
@@ -576,55 +576,11 @@ class _HomeScreenState extends State<HomeScreen> {
       );
   }
 
-  Future<void> _showShareToast(BuildContext context, String reportId) async {
-    // Menyalin tautan unik laporan secara nyata ke clipboard perangkat
-    await Clipboard.setData(
-      ClipboardData(text: 'https://kilas.app/p/$reportId'),
-    );
-
-    if (!context.mounted) return;
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.check_circle,
-                size: _kToastIconSize,
-                color: HomeColors.statusResolved,
-              ),
-              const SizedBox(width: _kToastGap),
-              Text(
-                'Tautan disalin ke clipboard',
-                style: HomeTextStyles.labelMd.copyWith(
-                  color: HomeColors.inverseOnSurface,
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: HomeColors.inverseSurface,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(9999),
-          ),
-          elevation: 20,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: _kToastVPadding,
-          ),
-          margin: const EdgeInsets.fromLTRB(
-            _kToastHMargin,
-            0,
-            _kToastHMargin,
-            _kToastBottomMargin,
-          ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+  Future<void> _handleShareReport(
+    BuildContext context,
+    ReportModel report,
+  ) async {
+    await ReportShareHelper.showShareSheet(context, report);
   }
 
   void _navigateToPublicProfile(ReportModel report) {
@@ -700,7 +656,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         onBookmarkChanged: (isBookmarked) =>
                             _handleFeedBookmark(i, isBookmarked),
                         onSharePressed: () =>
-                            _showShareToast(context, report.id),
+                            _handleShareReport(context, report),
                       ),
                     ],
                   ),
