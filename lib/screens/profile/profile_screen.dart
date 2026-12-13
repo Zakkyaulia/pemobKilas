@@ -57,6 +57,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _refreshProfileData() async {
+    await ReportRepository.instance.loadCachedBookmarks();
     await Future.wait([
       UserProfileRepository.instance.fetchProfileFromBackend(),
       UserProfileRepository.instance.fetchMyStats(),
@@ -144,9 +145,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     .length;
               }
 
-              // Laporan bookmark milik pengguna (FR-10)
-              final myBookmarks =
-                  allReports.where((r) => r.isBookmarked).toList();
+              // Laporan bookmark milik pengguna (FR-A7), didukung cache SQLite
+              final myBookmarks = ReportRepository.instance.bookmarks;
 
               return RefreshIndicator(
                 edgeOffset: headerHeight,

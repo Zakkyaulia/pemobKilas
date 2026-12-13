@@ -8,6 +8,7 @@ import 'package:sqflite/sqflite.dart';
 /// - `feed_cache`     : halaman pertama Timeline Global (FR-B1)
 /// - `search_history` : riwayat pencarian laporan & pengguna (FR-B3, FR-B4)
 /// - `drafts`         : draf laporan offline per akun (FR-C2, FR-C3, FR-C4)
+/// - `bookmark_cache` : koleksi bookmark offline per akun (FR-A6, FR-A7)
 ///
 /// Menambah tabel baru: naikkan [_version], buat tabelnya di [_createTables]
 /// (instalasi baru) dan di `onUpgrade` (aplikasi yang sudah terpasang).
@@ -24,7 +25,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   static const String _fileName = 'kilas_lokal.db';
-  static const int _version = 2;
+  static const int _version = 3;
 
   final DatabaseFactory? _factory;
   final String? _path;
@@ -93,12 +94,29 @@ class AppDatabase {
       )
     ''');
     await _createDraftsTable(db);
+    await _createBookmarkCacheTable(db);
   }
 
   static Future<void> _upgradeTables(Database db, int oldVersion) async {
     if (oldVersion < 2) {
       await _createDraftsTable(db);
     }
+    if (oldVersion < 3) {
+      await _createBookmarkCacheTable(db);
+    }
+  }
+
+  static Future<void> _createBookmarkCacheTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bookmark_cache (
+        user_id    TEXT NOT NULL,
+        report_id  TEXT NOT NULL,
+        json       TEXT NOT NULL,
+        sort_order INTEGER NOT NULL,
+        saved_at   TEXT NOT NULL,
+        PRIMARY KEY (user_id, report_id)
+      )
+    ''');
   }
 
   static Future<void> _createDraftsTable(DatabaseExecutor db) async {
