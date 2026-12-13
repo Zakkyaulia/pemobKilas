@@ -5,6 +5,7 @@ import '../../../theme/app_palette.dart';
 import '../../../theme/app_spacing.dart';
 import '../../../theme/home_colors.dart';
 import '../../../theme/home_text_styles.dart';
+import '../../../services/user_api_service.dart';
 import '../data/user_profile_repository.dart';
 
 /// Modal dialog untuk mengubah informasi profil pengguna (FR-03).
@@ -32,6 +33,10 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
   late final TextEditingController _bioController;
   late final TextEditingController _jurusanController;
   late final TextEditingController _fakultasController;
+  bool _isSaving = false;
+
+  /// Ditampilkan di dalam lembar: SnackBar akan tertutup oleh lembar ini.
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -54,24 +59,15 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
     super.dispose();
   }
 
-  void _saveProfile() {
+  Future<void> _saveProfile() async {
+    if (_isSaving) return;
     final nama = _namaController.text.trim();
     final username = _usernameController.text.trim();
     final bio = _bioController.text.trim();
     final jurusan = _jurusanController.text.trim();
     final fakultas = _fakultasController.text.trim();
 
-    void showError(String message) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            message,
-            style: HomeTextStyles.labelMd.copyWith(color: Colors.white),
-          ),
-          backgroundColor: AppColors.error,
-        ),
-      );
-    }
+    void showError(String message) => setState(() => _errorMessage = message);
 
     if (nama.isEmpty) {
       showError('Nama tidak boleh kosong.');
@@ -85,18 +81,35 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
       return;
     }
 
-    UserProfileRepository.instance.updateProfile(
-      nama: nama,
-      username: '@${cleanUsername.toLowerCase()}',
-      bio: bio,
-      // String kosong = dikosongkan (fakultas & jurusan opsional).
-      fakultas: fakultas,
-      jurusan: jurusan,
-    );
+    if (bio.length > 300) {
+      showError('Bio maksimal 300 karakter.');
+      return;
+    }
 
-    Navigator.pop(context);
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await UserProfileRepository.instance.updateProfile(
+        nama: nama,
+        username: cleanUsername.toLowerCase(),
+        bio: bio,
+        // String kosong = dikosongkan (fakultas & jurusan opsional).
+        fakultas: fakultas,
+        jurusan: jurusan,
+      );
+    } on UserApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      showError(e.message);
+      return;
+    }
 
-    ScaffoldMessenger.of(context).showSnackBar(
+    if (mounted) Navigator.pop(context);
+
+    messenger.showSnackBar(
       SnackBar(
         content: Row(
           children: [
@@ -199,6 +212,13 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
               hint: 'Tuliskan deskripsi singkat profil Anda...',
               maxLines: 3,
             ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                _errorMessage!,
+                style: HomeTextStyles.labelMd.copyWith(color: AppColors.error),
+              ),
+            ],
             const SizedBox(height: AppSpacing.xl),
             SizedBox(
               width: double.infinity,
@@ -211,14 +231,20 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
                   ),
                   elevation: 0,
                 ),
-                onPressed: _saveProfile,
-                child: Text(
-                  'Simpan Perubahan',
-                  style: HomeTextStyles.labelLg.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
+                onPressed: _isSaving ? null : _saveProfile,
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      )
+                    : Text(
+                        'Simpan Perubahan',
+                        style: HomeTextStyles.labelLg.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
               ),
             ),
           ],

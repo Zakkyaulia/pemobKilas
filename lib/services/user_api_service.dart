@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../config/app_config.dart';
 import '../screens/profile/data/campus_users_data.dart';
@@ -74,6 +76,90 @@ abstract final class UserApiService {
       }
     }
     return null;
+  }
+
+  /// Menyimpan perubahan profil lewat `PATCH /api/users/me` (FR-03).
+  ///
+  /// Hanya nilai yang tidak null yang dikirim; string kosong mengosongkan
+  /// kolomnya. Mengembalikan data user terbaru dari server, atau melempar
+  /// [UserApiException] berisi pesan yang siap ditampilkan.
+  static Future<Map<String, dynamic>> updateProfile({
+    String? nama,
+    String? username,
+    String? bio,
+    String? fakultas,
+    String? jurusan,
+    String? photoPath,
+    http.Client? client,
+  }) async {
+    final token = await AuthSessionService.getToken();
+    if (token == null || token.isEmpty) {
+      throw const UserApiException('Sesi berakhir, silakan masuk kembali.');
+    }
+
+    final request = http.MultipartRequest(
+      'PATCH',
+      Uri.parse('${AppConfig.baseUrl}/api/users/me'),
+    )
+      ..headers.addAll({
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      })
+      ..fields.addAll({
+        'nama': ?nama,
+        'username': ?username,
+        'bio': ?bio,
+        'fakultas': ?fakultas,
+        'jurusan': ?jurusan,
+      });
+
+    try {
+      if (photoPath != null) {
+        final photo = XFile(photoPath);
+        final extension = photo.name.split('.').last.toLowerCase();
+        final subtype = switch (extension) {
+          'png' => 'png',
+          'webp' => 'webp',
+          _ => 'jpeg',
+        };
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'foto_profil',
+            await photo.readAsBytes(),
+            filename: 'avatar.${subtype == 'jpeg' ? 'jpg' : subtype}',
+            contentType: MediaType('image', subtype),
+          ),
+        );
+      }
+
+      final response = await _resolveClient(client)
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(AppConfig.requestTimeout);
+
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = body['data'];
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data is Map<String, dynamic>) {
+        return data;
+      }
+      final error = body['error'];
+      final message = error is Map ? error['message'] : null;
+      throw UserApiException(
+        message is String ? message : 'Profil gagal disimpan. Coba lagi.',
+      );
+    } on UserApiException {
+      rethrow;
+    } on FormatException {
+      throw const UserApiException(
+        'Server belum dapat menyimpan profil. Coba lagi nanti.',
+      );
+    } catch (_) {
+      throw const UserApiException(
+        'Profil gagal disimpan. Periksa koneksi lalu coba lagi.',
+      );
+    }
   }
 
   /// Mencari pengguna berdasarkan username, nama, atau jurusan melalui backend Express.
