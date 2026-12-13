@@ -10,6 +10,7 @@ enum GpsLockStatus {
   initial,
   locating,
   locked,
+  fakeGpsDetected,
   serviceDisabled,
   permissionDenied,
   permissionDeniedForever,
@@ -94,9 +95,10 @@ class LocationService {
       );
     }
 
-    // 3. Ambil posisi GPS akurat
+    // 3. Ambil posisi GPS akurat dan verifikasi keaslian (anti Fake GPS)
+    Position position;
     try {
-      return await Geolocator.getCurrentPosition(
+      position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
           timeLimit: Duration(seconds: 15),
@@ -106,10 +108,21 @@ class LocationService {
       // Fallback ke posisi terakhir jika di dalam ruangan / sinyal GPS lambat
       final lastKnown = await Geolocator.getLastKnownPosition();
       if (lastKnown != null) {
-        return lastKnown;
+        position = lastKnown;
+      } else {
+        rethrow;
       }
-      rethrow;
     }
+
+    // 4. Verifikasi Mock Location / Fake GPS bawaan OS
+    if (!kIsWeb && position.isMocked) {
+      throw const FakeGpsDetectedException(
+        'Lokasi palsu (Fake GPS / Mock Location) terdeteksi. '
+        'Matikan aplikasi Fake GPS lalu tekan Refresh untuk mengambil koordinat asli.',
+      );
+    }
+
+    return position;
   }
 
   /// Mengubah koordinat (lat, lng) menjadi nama tempat/gedung yang mudah dipahami.
@@ -201,6 +214,13 @@ class GpsPermissionDeniedException implements Exception {
 class GpsPermissionPermanentlyDeniedException implements Exception {
   final String message;
   const GpsPermissionPermanentlyDeniedException(this.message);
+  @override
+  String toString() => message;
+}
+
+class FakeGpsDetectedException implements Exception {
+  final String message;
+  const FakeGpsDetectedException(this.message);
   @override
   String toString() => message;
 }

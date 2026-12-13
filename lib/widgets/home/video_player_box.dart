@@ -7,6 +7,11 @@ import 'package:video_player/video_player.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/home_colors.dart';
 
+/// Observer navigasi global agar setiap [VideoPlayerBox] otomatis pause
+/// saat pengguna berpindah ke halaman lain (mis. membuka Detail Laporan).
+final RouteObserver<ModalRoute<void>> videoRouteObserver =
+    RouteObserver<ModalRoute<void>>();
+
 /// Helper untuk mengecek apakah path/URL merupakan file video.
 bool isVideoMedia(String? path) {
   if (path == null || path.isEmpty) return false;
@@ -28,6 +33,7 @@ class VideoPlayerBox extends StatefulWidget {
     required this.videoUrl,
     this.height,
     this.aspectRatio,
+    this.fit = BoxFit.cover,
   });
 
   /// URL atau file path video lokal.
@@ -39,12 +45,20 @@ class VideoPlayerBox extends StatefulWidget {
   /// Rasio aspek opsional (default 16/9 jika null).
   final double? aspectRatio;
 
+  /// Mode penyesuaian frame video agar tidak gepeng (default [BoxFit.cover]).
+  final BoxFit fit;
+
   @override
   State<VideoPlayerBox> createState() => _VideoPlayerBoxState();
 }
 
-class _VideoPlayerBoxState extends State<VideoPlayerBox> {
-  late VideoPlayerController _controller;
+class _VideoPlayerBoxState extends State<VideoPlayerBox>
+    with WidgetsBindingObserver, RouteAware {
+  /// Menjamin hanya 1 video yang berputar pada satu waktu di seluruh layar.
+  static VideoPlayerController? _currentlyPlaying;
+
+  VideoPlayerController? _controller;
+  ModalRoute<void>? _subscribedRoute;
   bool _isInitialized = false;
   bool _hasError = false;
   bool _showControls = true;
@@ -52,18 +66,73 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initializeVideo();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null && route != _subscribedRoute) {
+      if (_subscribedRoute != null) {
+        videoRouteObserver.unsubscribe(this);
+      }
+      _subscribedRoute = route;
+      videoRouteObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPushNext() {
+    // Otomatis jeda video saat pindah ke halaman baru (mis. Detail Laporan).
+    _pauseIfPlaying();
+  }
+
+  @override
+  void didPop() {
+    _pauseIfPlaying();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _pauseIfPlaying();
+    }
+  }
+
+  void _pauseIfPlaying() {
+    final ctrl = _controller;
+    if (ctrl != null && _isInitialized && ctrl.value.isPlaying) {
+      ctrl.pause();
+      if (_currentlyPlaying == ctrl) {
+        _currentlyPlaying = null;
+      }
+      if (mounted) {
+        setState(() => _showControls = true);
+      }
+    }
   }
 
   @override
   void didUpdateWidget(covariant VideoPlayerBox oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.videoUrl != widget.videoUrl) {
-      _controller.dispose();
+      _disposeController();
       _isInitialized = false;
       _hasError = false;
       _initializeVideo();
     }
+  }
+
+  void _disposeController() {
+    final ctrl = _controller;
+    if (ctrl == null) return;
+    if (_currentlyPlaying == ctrl) {
+      _currentlyPlaying = null;
+    }
+    ctrl.dispose();
+    _controller = null;
   }
 
   Future<void> _initializeVideo() async {
@@ -71,31 +140,35 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox> {
         widget.videoUrl.startsWith('https://');
 
     try {
+      final VideoPlayerController controller;
       if (isNetwork) {
-        _controller = VideoPlayerController.networkUrl(
+        controller = VideoPlayerController.networkUrl(
           Uri.parse(widget.videoUrl),
         );
       } else if (kIsWeb) {
-        _controller = VideoPlayerController.networkUrl(
+        controller = VideoPlayerController.networkUrl(
           Uri.parse(widget.videoUrl),
         );
       } else {
-        _controller = VideoPlayerController.file(
+        controller = VideoPlayerController.file(
           File(widget.videoUrl),
         );
       }
+      _controller = controller;
 
-      await _controller.initialize();
-      _controller.setLooping(true);
-      _controller.addListener(() {
+      await controller.initialize();
+      if (!mounted || _controller != controller) {
+        controller.dispose();
+        return;
+      }
+      controller.setLooping(true);
+      controller.addListener(() {
         if (mounted) setState(() {});
       });
 
-      if (mounted) {
-        setState(() {
-          _isInitialized = true;
-        });
-      }
+      setState(() {
+        _isInitialized = true;
+      });
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -107,21 +180,33 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox> {
 
   @override
   void dispose() {
-    _controller.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    if (_subscribedRoute != null) {
+      videoRouteObserver.unsubscribe(this);
+      _subscribedRoute = null;
+    }
+    _disposeController();
     super.dispose();
   }
 
   void _togglePlayPause() {
+    final ctrl = _controller;
+    if (ctrl == null || !_isInitialized) return;
     setState(() {
-      if (_controller.value.isPlaying) {
-        _controller.pause();
+      if (ctrl.value.isPlaying) {
+        ctrl.pause();
+        if (_currentlyPlaying == ctrl) _currentlyPlaying = null;
         _showControls = true;
       } else {
-        _controller.play();
+        if (_currentlyPlaying != null && _currentlyPlaying != ctrl) {
+          _currentlyPlaying!.pause();
+        }
+        _currentlyPlaying = ctrl;
+        ctrl.play();
         _showControls = true;
         // Sembunyikan kontrol otomatis setelah 2 detik saat memutar
         Future.delayed(const Duration(seconds: 2), () {
-          if (mounted && _controller.value.isPlaying) {
+          if (mounted && _controller == ctrl && ctrl.value.isPlaying) {
             setState(() => _showControls = false);
           }
         });
@@ -138,9 +223,10 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox> {
 
   @override
   Widget build(BuildContext context) {
+    final ctrl = _controller;
     final effectiveRatio = widget.aspectRatio ??
-        (_isInitialized && _controller.value.aspectRatio > 0
-            ? _controller.value.aspectRatio
+        (_isInitialized && ctrl != null && ctrl.value.aspectRatio > 0
+            ? ctrl.value.aspectRatio
             : 16 / 9);
 
     return ClipRRect(
@@ -161,9 +247,13 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox> {
   }
 
   Widget _buildVideoView() {
-    final isPlaying = _controller.value.isPlaying;
-    final position = _controller.value.position;
-    final duration = _controller.value.duration;
+    final ctrl = _controller!;
+    final isPlaying = ctrl.value.isPlaying;
+    final position = ctrl.value.position;
+    final duration = ctrl.value.duration;
+    final videoSize = ctrl.value.size;
+    final videoWidth = videoSize.width > 0 ? videoSize.width : 16.0;
+    final videoHeight = videoSize.height > 0 ? videoSize.height : 9.0;
 
     return GestureDetector(
       onTap: () {
@@ -175,8 +265,21 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Video player frame
-          VideoPlayer(_controller),
+          // Video player frame dengan FittedBox (BoxFit.cover) agar video 9:16
+          // atau rasio lain di-crop proporsional tanpa pernah gepeng.
+          Positioned.fill(
+            child: ClipRect(
+              child: FittedBox(
+                fit: widget.fit,
+                alignment: Alignment.center,
+                child: SizedBox(
+                  width: videoWidth,
+                  height: videoHeight,
+                  child: VideoPlayer(ctrl),
+                ),
+              ),
+            ),
+          ),
 
           // Badge video di kiri atas
           Positioned(
@@ -261,7 +364,7 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox> {
                   children: [
                     // Video progress scrubber
                     VideoProgressIndicator(
-                      _controller,
+                      ctrl,
                       allowScrubbing: true,
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       colors: const VideoProgressColors(
@@ -283,12 +386,12 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox> {
                         ),
                         GestureDetector(
                           onTap: () {
-                            final isMuted = _controller.value.volume == 0;
-                            _controller.setVolume(isMuted ? 1.0 : 0.0);
+                            final isMuted = ctrl.value.volume == 0;
+                            ctrl.setVolume(isMuted ? 1.0 : 0.0);
                             setState(() {});
                           },
                           child: Icon(
-                            _controller.value.volume == 0
+                            ctrl.value.volume == 0
                                 ? Icons.volume_off_rounded
                                 : Icons.volume_up_rounded,
                             color: Colors.white,
