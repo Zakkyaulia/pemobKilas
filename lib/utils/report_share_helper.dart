@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../config/app_config.dart';
 import '../screens/home/models/report_model.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_spacing.dart';
@@ -21,7 +22,7 @@ typedef ShareExecutor = Future<void> Function({
 /// Helper terpusat untuk membagikan tautan laporan KILAS (FR-A4 / FR-07).
 ///
 /// Menyediakan:
-/// - Pembentukan URL & ringkasan teks laporan (`https://kilas.app/p/<id>`)
+/// - Pembentukan URL & ringkasan teks laporan (`<shareBaseUrl>/p/<id>`)
 /// - Bottom sheet dengan pilihan **Bagikan ke Aplikasi Lain** (`share_plus`)
 ///   dan **Salin Tautan** (`Clipboard`).
 abstract final class ReportShareHelper {
@@ -48,7 +49,7 @@ abstract final class ReportShareHelper {
 
   /// Tautan publik unik untuk satu laporan.
   static String buildReportUrl(String reportId) =>
-      'https://kilas.app/p/${reportId.trim()}';
+      '${AppConfig.shareBaseUrl}/p/${reportId.trim()}';
 
   /// Menyusun teks lengkap untuk dibagikan ke aplikasi perpesanan lain.
   static String buildShareText(ReportModel report) {

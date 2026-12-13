@@ -8,6 +8,7 @@ import 'routes/app_routes.dart';
 import 'screens/report/data/draft_reminder_service.dart';
 import 'screens/report/data/draft_sync_service.dart';
 import 'screens/splash/splash_screen.dart';
+import 'services/deep_link_service.dart';
 import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_theme_controller.dart';
@@ -20,11 +21,15 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 final NotificationService notificationService =
     NotificationService(navigatorKey);
 
+/// Pembuka tautan laporan yang dibagikan (FR-A4).
+final DeepLinkService deepLinkService = DeepLinkService(navigatorKey);
+
 bool get _supportsFirebaseAndroid =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  deepLinkService.init();
 
   if (_supportsFirebaseAndroid) {
     try {
@@ -74,6 +79,14 @@ class KilasApp extends StatelessWidget {
           onGenerateRoute: AppRoutes.onGenerateRoute,
           onUnknownRoute: AppRoutes.onUnknownRoute,
           home: const SplashScreen(),
+          // Selalu mulai dari splash walaupun dibuka lewat tautan laporan;
+          // DeepLinkService membuka laporannya setelah MainScreen siap.
+          onGenerateInitialRoutes: (_) => [
+            MaterialPageRoute<void>(
+              builder: (_) => const SplashScreen(),
+              settings: const RouteSettings(name: Navigator.defaultRouteName),
+            ),
+          ],
         );
       },
     );

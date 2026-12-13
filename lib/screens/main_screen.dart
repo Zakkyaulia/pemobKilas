@@ -29,6 +29,7 @@ class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
 
   late final PageController _pageController;
+  bool _registeredForLinks = false;
 
   /// Halaman aktual yang bisa di-swipe (tanpa slot FAB).
   /// Index mapping: nav 0→page 0, nav 1→page 1, nav 3→page 2, nav 4→page 3.
@@ -45,6 +46,10 @@ class _MainScreenState extends State<MainScreen> {
     _pageController = PageController(initialPage: _navToPage(_currentIndex));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       notificationService.consumePendingMessage();
+      if (mounted) {
+        _registeredForLinks = true;
+        deepLinkService.onMainScreenReady();
+      }
       notificationService.refreshNow();
       DraftSyncService.instance.syncPendingDrafts();
     });
@@ -52,6 +57,7 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   void dispose() {
+    if (_registeredForLinks) deepLinkService.onMainScreenDisposed();
     _pageController.dispose();
     super.dispose();
   }

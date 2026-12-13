@@ -35,6 +35,13 @@ abstract final class AppConfig {
     return 'http://localhost:3000';
   }
 
+  /// Alamat publik untuk tautan laporan yang dibagikan (`/p/<id>`).
+  ///
+  /// Selalu server online, walaupun aplikasi dijalankan dengan backend lokal,
+  /// karena penerima tautan tidak dapat mengakses localhost. Harus sama dengan
+  /// `android:host` pada intent-filter di AndroidManifest.xml.
+  static const String shareBaseUrl = 'https://kilas-api.onrender.com';
+
   /// Timeout maksimal untuk setiap request API (detik).
   static const Duration requestTimeout = Duration(seconds: 60);
 }

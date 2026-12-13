@@ -36,10 +36,10 @@ void main() {
   });
 
   group('ReportShareHelper', () {
-    test('buildReportUrl menghasilkan tautan https://kilas.app/p/<id>', () {
+    test('buildReportUrl menghasilkan tautan https://kilas-api.onrender.com/p/<id>', () {
       expect(
         ReportShareHelper.buildReportUrl('  abc-42  '),
-        'https://kilas.app/p/abc-42',
+        'https://kilas-api.onrender.com/p/abc-42',
       );
     });
 
@@ -47,7 +47,7 @@ void main() {
       final text = ReportShareHelper.buildShareText(_sampleReport());
       expect(text, contains('[Kondisi Kampus] AC Ruang Kuliah GKB C 204 bocor'));
       expect(text, contains('Lokasi: Gedung GKB C UNAND'));
-      expect(text, contains('https://kilas.app/p/rep-123'));
+      expect(text, contains('https://kilas-api.onrender.com/p/rep-123'));
     });
 
     testWidgets('showShareSheet memanggil share executor saat pilih Bagikan', (
@@ -84,13 +84,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Bagikan Laporan'), findsOneWidget);
-      expect(find.text('https://kilas.app/p/rep-123'), findsOneWidget);
+      expect(find.text('https://kilas-api.onrender.com/p/rep-123'), findsOneWidget);
 
       await tester.tap(find.text('Bagikan ke Aplikasi Lain'));
       await tester.pumpAndSettle();
 
       expect(sharedSubject, 'AC Ruang Kuliah GKB C 204 bocor');
-      expect(sharedText, contains('https://kilas.app/p/rep-123'));
+      expect(sharedText, contains('https://kilas-api.onrender.com/p/rep-123'));
     });
   });
 }
