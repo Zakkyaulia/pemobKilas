@@ -8,11 +8,16 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pemob_kilas/database/app_database.dart';
 import 'package:pemob_kilas/database/draft_dao.dart';
+import 'package:pemob_kilas/routes/app_routes.dart';
 import 'package:pemob_kilas/screens/home/models/report_model.dart';
 import 'package:pemob_kilas/screens/notification/data/notification_repository.dart';
+import 'package:pemob_kilas/screens/notification/models/notification_model.dart';
+import 'package:pemob_kilas/screens/notification/notification_screen.dart';
 import 'package:pemob_kilas/screens/profile/data/user_profile_repository.dart';
 import 'package:pemob_kilas/screens/profile/models/user_profile_model.dart';
+import 'package:pemob_kilas/screens/profile/settings_screen.dart';
 import 'package:pemob_kilas/screens/report/create_report_screen.dart';
+import 'package:pemob_kilas/screens/report/data/draft_reminder_service.dart';
 import 'package:pemob_kilas/screens/report/data/draft_repository.dart';
 import 'package:pemob_kilas/screens/report/data/draft_sync_service.dart';
 import 'package:pemob_kilas/screens/report/models/draft_model.dart';
@@ -121,6 +126,57 @@ void main() {
       expect(ok, isTrue);
       expect(sentBody?['pengingat_aktif'], isFalse);
       expect(sentBody?['dailyReminderEnabled'], isFalse);
+    });
+
+    testWidgets('Mengetuk notifikasi pengingat harian di Pusat Notifikasi menandai dibaca & membuka Buat Laporan', (
+      tester,
+    ) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(900, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.reset();
+        NotificationRepository.instance.reset();
+      });
+
+      NotificationRepository.instance.reset();
+      NotificationRepository.instance.add(
+        NotificationItem(
+          id: 'rem-1',
+          type: NotifType.pengingat,
+          title: 'Kampus hari ini aman-aman aja?',
+          body: 'Kamu belum lapor apa-apa hari ini.',
+          timestamp: DateTime.now(),
+          isRead: false,
+        ),
+      );
+
+      String? navigatedRoute;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light.copyWith(
+            extensions: <ThemeExtension<dynamic>>[StatusColors.light],
+          ),
+          routes: {
+            AppRoutes.createReport: (_) {
+              navigatedRoute = AppRoutes.createReport;
+              return const Scaffold(body: Text('Halaman Buat Laporan'));
+            },
+          },
+          home: const NotificationScreen(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await tester.tap(find.text('Kampus hari ini aman-aman aja?'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(NotificationRepository.instance.items.single.isRead, isTrue);
+      expect(navigatedRoute, AppRoutes.createReport);
+      expect(find.text('Halaman Buat Laporan'), findsOneWidget);
     });
   });
 
@@ -508,6 +564,117 @@ void main() {
         'DELETE /api/users/me/activities/act-1',
         'DELETE /api/users/me/activities',
       ]);
+    });
+  });
+
+  group('FR-C6: Pengingat Lokal Terjadwal untuk Draft Belum Terunggah', () {
+    test('Menjadwalkan pengingat saat ada draft menunggu/gagal dan membatalkannya saat bersih atau dinonaktifkan', () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = createTestDb();
+      final repo = DraftRepository.forTesting(
+        dao: DraftDao(database: db),
+        copyMediaFiles: false,
+      );
+      await repo.init();
+      repo.setCurrentUser('user-c6');
+
+      final scheduledCalls = <Map<String, dynamic>>[];
+      final cancelledIds = <int>[];
+
+      final reminder = DraftReminderService.forTesting(
+        draftRepository: repo,
+        reminderDelay: const Duration(hours: 2),
+        scheduleFn: ({
+          required int id,
+          required String title,
+          required String body,
+          required Duration delay,
+          Map<String, dynamic>? data,
+        }) async {
+          scheduledCalls.add({
+            'id': id,
+            'title': title,
+            'body': body,
+            'delay': delay,
+            'data': data,
+          });
+        },
+        cancelFn: (id) async {
+          cancelledIds.add(id);
+        },
+      );
+      addTearDown(() async {
+        reminder.disposeService();
+        await db.close();
+      });
+
+      await reminder.init();
+      // Awalnya kosong -> dibatalkan 1x untuk bersihkan jadwal lama.
+      expect(scheduledCalls, isEmpty);
+      expect(cancelledIds, [DraftReminderService.notificationId]);
+
+      // Tambah draft menunggu -> menjadwalkan pengingat lokal.
+      await repo.saveDraft(
+        DraftModel(
+          id: 'c6-1',
+          userId: 'user-c6',
+          title: 'AC Bocor',
+          description: 'Lantai 2',
+          selectedCategory: 'Kondisi Kampus',
+          mediaPaths: const [],
+          status: DraftStatus.menunggu,
+          createdAt: DateTime(2026, 12, 13, 8, 0),
+          updatedAt: DateTime(2026, 12, 13, 8, 0),
+        ),
+      );
+      await reminder.syncSchedule();
+
+      expect(scheduledCalls.length, 1);
+      expect(scheduledCalls.single['title'], '1 draft laporan belum terkirim');
+      expect(scheduledCalls.single['body'], contains('AC Bocor'));
+      expect(scheduledCalls.single['delay'], const Duration(hours: 2));
+      expect(scheduledCalls.single['data'], {'type': 'draft_reminder'});
+
+      // Sync ulang tanpa perubahan tidak menjadwalkan ulang.
+      await reminder.syncSchedule();
+      expect(scheduledCalls.length, 1);
+
+      // Nonaktifkan preferensi -> jadwal dibatalkan.
+      await reminder.setEnabled(false);
+      expect(cancelledIds.length, 2);
+
+      // Aktifkan kembali -> dijadwalkan lagi.
+      await reminder.setEnabled(true);
+      expect(scheduledCalls.length, 2);
+
+      // Draft selesai diunggah / dihapus -> jadwal dibatalkan.
+      await repo.completeUploadedDraft('c6-1');
+      await reminder.syncSchedule();
+      expect(cancelledIds.length, 3);
+    });
+
+    testWidgets('SettingsScreen menampilkan opsi Pengingat Draft Lokal tanpa error ListTile/DecoratedBox', (
+      tester,
+    ) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(900, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light.copyWith(
+            extensions: <ThemeExtension<dynamic>>[StatusColors.light],
+          ),
+          home: const SettingsScreen(),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Pengingat Draft Lokal'), findsOneWidget);
+      expect(find.text('Menu Testing'), findsOneWidget);
     });
   });
 }

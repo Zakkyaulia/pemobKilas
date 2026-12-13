@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:timezone/data/latest.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
 
 import '../config/app_config.dart';
 import '../routes/app_routes.dart';
@@ -63,6 +65,18 @@ class NotificationService with WidgetsBindingObserver {
     importance: Importance.high,
   );
 
+  /// Channel khusus notifikasi lokal terjadwal untuk draft yang belum terunggah (FR-C6).
+  static const AndroidNotificationChannel _draftChannel =
+      AndroidNotificationChannel(
+        'kilas_draft_reminder',
+        'Pengingat Draft Laporan',
+        description:
+            'Pengingat lokal terjadwal untuk draft laporan yang belum terunggah.',
+        importance: Importance.high,
+      );
+
+  bool _timezoneReady = false;
+
   Timer? _pollingTimer;
   bool _initialized = false;
   bool _hasCompletedInitialSync = false;
@@ -87,9 +101,25 @@ class NotificationService with WidgetsBindingObserver {
     await refreshNow(showNewBanner: false);
   }
 
+  void _ensureTimezoneInitialized() {
+    if (_timezoneReady) return;
+    try {
+      tz.initializeTimeZones();
+      try {
+        tz.setLocalLocation(tz.getLocation('Asia/Jakarta'));
+      } catch (_) {
+        tz.setLocalLocation(tz.UTC);
+      }
+      _timezoneReady = true;
+    } catch (error) {
+      debugPrint('Gagal menyiapkan timezone lokal: $error');
+    }
+  }
+
   /// Menyiapkan notifikasi lokal dan channel berprioritas tinggi.
   Future<void> _initLocalNotifications() async {
     try {
+      _ensureTimezoneInitialized();
       await _localNotifications.initialize(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('@drawable/ic_stat_kilas'),
@@ -98,11 +128,12 @@ class NotificationService with WidgetsBindingObserver {
             _handleTapData(_decodePayload(response.payload)),
       );
 
-      await _localNotifications
+      final androidPlugin = _localNotifications
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
-          >()
-          ?.createNotificationChannel(_channel);
+          >();
+      await androidPlugin?.createNotificationChannel(_channel);
+      await androidPlugin?.createNotificationChannel(_draftChannel);
 
       // Aplikasi dibuka dari notifikasi lokal saat aplikasi sudah tertutup.
       final launchDetails = await _localNotifications
@@ -160,6 +191,56 @@ class NotificationService with WidgetsBindingObserver {
     } catch (error) {
       debugPrint('Gagal menampilkan notifikasi sistem: $error');
       return false;
+    }
+  }
+
+  /// Menjadwalkan notifikasi lokal pengingat draft yang belum terunggah (FR-C6).
+  Future<void> scheduleDraftReminder({
+    required int id,
+    required String title,
+    required String body,
+    required Duration delay,
+    Map<String, dynamic>? data,
+  }) async {
+    if (!_supportsFcm || !_localNotificationsReady) return;
+    try {
+      _ensureTimezoneInitialized();
+      if (!_timezoneReady) return;
+
+      final scheduledDate = tz.TZDateTime.now(tz.local).add(delay);
+      await _localNotifications.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _draftChannel.id,
+            _draftChannel.name,
+            channelDescription: _draftChannel.description,
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: '@drawable/ic_stat_kilas',
+            color: const Color(0xFF0048D4),
+            styleInformation: BigTextStyleInformation(body),
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: jsonEncode(data ?? const {'type': _draftReminderType}),
+      );
+    } catch (error) {
+      debugPrint('Gagal menjadwalkan pengingat draft: $error');
+    }
+  }
+
+  /// Membatalkan notifikasi lokal terjadwal untuk draft (FR-C6).
+  Future<void> cancelDraftReminder(int id) async {
+    if (!_supportsFcm || !_localNotificationsReady) return;
+    try {
+      await _localNotifications.cancel(id: id);
+    } catch (error) {
+      debugPrint('Gagal membatalkan pengingat draft: $error');
     }
   }
 
@@ -353,6 +434,12 @@ class NotificationService with WidgetsBindingObserver {
       return;
     }
 
+    // FR-C6: pengingat lokal draft terjadwal membuka halaman Draft Laporan.
+    if (type == _draftReminderType) {
+      unawaited(_openRouteIfSignedIn(AppRoutes.drafts));
+      return;
+    }
+
     final String? targetId = (data['reportId'] ?? data['itemId'])?.toString();
 
     const supportedTypes = {'upvote_milestone', 'report_detail', 'detail'};
@@ -371,11 +458,13 @@ class NotificationService with WidgetsBindingObserver {
   }
 
   static const String _dailyReminderType = 'pengingat_harian';
+  static const String _draftReminderType = 'draft_reminder';
 
-  /// Membuka layar buat laporan, kecuali layar tersebut sudah terbuka.
-  /// Notifikasi lama di bilah notifikasi bisa ditekan setelah logout; tanpa
-  /// sesi, aplikasi cukup dibuka seperti biasa (layar login).
-  Future<void> _openCreateReport() async {
+  Future<void> _openCreateReport() => _openRouteIfSignedIn(AppRoutes.createReport);
+
+  /// Membuka rute tujuan notifikasi jika pengguna masih login dan rute tersebut
+  /// belum berada di paling atas stack navigasi.
+  Future<void> _openRouteIfSignedIn(String routeName) async {
     final token = await AuthSessionService.getToken();
     if (token == null || token.isEmpty) return;
 
@@ -384,12 +473,12 @@ class NotificationService with WidgetsBindingObserver {
 
     var alreadyOpen = false;
     navigator.popUntil((route) {
-      alreadyOpen = route.settings.name == AppRoutes.createReport;
+      alreadyOpen = route.settings.name == routeName;
       return true; // hanya memeriksa rute teratas, tidak menutup apa pun
     });
     if (alreadyOpen) return;
 
-    navigator.pushNamed(AppRoutes.createReport);
+    navigator.pushNamed(routeName);
   }
 
   void _startPolling() {
@@ -444,6 +533,28 @@ class NotificationService with WidgetsBindingObserver {
     final overlayContext = navigatorKey.currentState?.overlay?.context;
     if (overlayContext == null) return;
 
+    SnackBarAction? action;
+    if (item.type == NotifType.pengingat) {
+      action = SnackBarAction(
+        label: 'Buat Laporan',
+        onPressed: () {
+          NotificationRepository.instance.markAsRead(item.id);
+          unawaited(_openCreateReport());
+        },
+      );
+    } else if (item.reportId != null && item.reportId!.isNotEmpty) {
+      action = SnackBarAction(
+        label: 'Lihat',
+        onPressed: () {
+          NotificationRepository.instance.markAsRead(item.id);
+          navigatorKey.currentState?.pushNamed(
+            AppRoutes.detail,
+            arguments: item.reportId,
+          );
+        },
+      );
+    }
+
     ScaffoldMessenger.of(overlayContext)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -451,18 +562,7 @@ class NotificationService with WidgetsBindingObserver {
           content: Text(item.title),
           duration: const Duration(seconds: 5),
           behavior: SnackBarBehavior.floating,
-          action: (item.reportId == null || item.reportId!.isEmpty)
-              ? null
-              : SnackBarAction(
-                  label: 'Lihat',
-                  onPressed: () {
-                    NotificationRepository.instance.markAsRead(item.id);
-                    navigatorKey.currentState?.pushNamed(
-                      AppRoutes.detail,
-                      arguments: item.reportId,
-                    );
-                  },
-                ),
+          action: action,
         ),
       );
   }

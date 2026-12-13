@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
 import 'routes/app_routes.dart';
+import 'screens/report/data/draft_reminder_service.dart';
 import 'screens/report/data/draft_sync_service.dart';
 import 'screens/splash/splash_screen.dart';
 import 'services/notification_service.dart';
@@ -41,6 +42,7 @@ Future<void> main() async {
   await AppThemeController.init();
   await notificationService.init();
   await DraftSyncService.instance.init();
+  await DraftReminderService.instance.init();
 
   runApp(const KilasApp());
 }

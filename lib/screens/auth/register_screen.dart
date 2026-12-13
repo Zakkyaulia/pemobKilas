@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+import '../../main.dart';
 
 import '../../models/auth_result.dart';
 import '../../theme/app_colors.dart';
@@ -39,6 +43,9 @@ class RegisterScreen extends StatelessWidget {
         pengingatAktif: result.user.pengingatAktif,
       ),
     );
+
+    // Sinkronkan token FCM perangkat dan notifikasi segera setelah registrasi.
+    unawaited(notificationService.refreshNow(showNewBanner: false));
 
     if (!context.mounted) return;
 

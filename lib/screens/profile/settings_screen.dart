@@ -12,6 +12,7 @@ import '../../theme/home_text_styles.dart';
 import '../../services/auth_session_service.dart';
 import '../auth/login_screen.dart';
 import '../home/data/report_repository.dart';
+import '../report/data/draft_reminder_service.dart';
 import 'data/user_profile_repository.dart';
 import 'testing/testing_menu_screen.dart';
 
@@ -61,6 +62,7 @@ class SettingsScreen extends StatelessWidget {
                 _SettingsGroup(
                   children: [
                     _ReminderTile(),
+                    _DraftReminderTile(),
                     _DarkModeTile(),
                   ],
                 ),
@@ -258,15 +260,16 @@ class _SettingsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppPalette.surface(context),
+      child: Material(
+        color: AppPalette.surface(context),
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
+          side: BorderSide(
             color: AppPalette.divider(context),
             width: 1,
           ),
         ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
             for (int i = 0; i < children.length; i++) ...[
@@ -331,6 +334,46 @@ class _ReminderTile extends StatelessWidget {
                   ),
                 );
               }
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Pengingat lokal terjadwal untuk draft yang belum terunggah (FR-C6).
+class _DraftReminderTile extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: DraftReminderService.instance,
+      builder: (context, _) {
+        final enabled = DraftReminderService.instance.isEnabled;
+        return ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: const _SettingIcon(
+            icon: Icons.notifications_active_outlined,
+            color: Color(0xFFF59E0B),
+          ),
+          title: Text(
+            'Pengingat Draft Lokal',
+            style: HomeTextStyles.labelLg.copyWith(
+              color: AppPalette.textPrimary(context),
+            ),
+          ),
+          subtitle: Text(
+            'Ingatkan secara lokal bila ada draft belum terunggah',
+            style: HomeTextStyles.bodySm.copyWith(
+              color: AppPalette.textSecondary(context),
+            ),
+          ),
+          trailing: Switch.adaptive(
+            value: enabled,
+            activeTrackColor: HomeColors.primaryContainer,
+            onChanged: (val) {
+              DraftReminderService.instance.setEnabled(val);
             },
           ),
         );

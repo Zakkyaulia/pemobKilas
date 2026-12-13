@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+import '../../main.dart';
 
 import '../../theme/app_colors.dart';
 import '../../theme/app_palette.dart';
@@ -63,6 +67,9 @@ class LoginScreen extends StatelessWidget {
         pengingatAktif: result.user.pengingatAktif,
       ),
     );
+
+    // Sinkronkan token FCM perangkat dan notifikasi segera setelah login.
+    unawaited(notificationService.refreshNow(showNewBanner: false));
 
     if (!context.mounted) return;
 

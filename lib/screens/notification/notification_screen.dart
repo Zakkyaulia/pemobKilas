@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -87,8 +88,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
   }
 
   Future<void> _handleNotifTap(NotificationItem item) async {
-    await NotificationRepository.instance.markAsRead(item.id);
+    unawaited(NotificationRepository.instance.markAsRead(item.id));
     if (!mounted) return;
+    if (item.type == NotifType.pengingat) {
+      await Navigator.of(context).pushNamed(AppRoutes.createReport);
+      return;
+    }
     if (item.reportId != null && item.reportId!.isNotEmpty) {
       await Navigator.of(context).pushNamed(
         AppRoutes.detail,
