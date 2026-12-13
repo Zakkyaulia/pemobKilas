@@ -24,20 +24,30 @@ class AllBookmarksScreen extends StatefulWidget {
 class _AllBookmarksScreenState extends State<AllBookmarksScreen> {
   String _searchQuery = '';
 
-  void _removeBookmark(ReportModel report) {
-    final updated = report.copyWith(isBookmarked: false);
-    ReportRepository.instance.updateById(report.id, updated);
-    UserProfileRepository.instance.addActivity(
-      actionType: ActivityActionType.bookmark,
-      title: 'Menghapus Bookmark',
-      description: 'Menghapus "${report.title ?? "Laporan"}" dari koleksi',
-      reportId: report.id,
-    );
+  @override
+  void initState() {
+    super.initState();
+    ReportRepository.instance.loadCachedBookmarks();
+  }
+
+  Future<void> _removeBookmark(ReportModel report) async {
+    final ok = await ReportRepository.instance.syncBookmark(report.id, false);
+    if (!mounted) return;
+    if (ok) {
+      UserProfileRepository.instance.addActivity(
+        actionType: ActivityActionType.bookmark,
+        title: 'Menghapus Bookmark',
+        description: 'Menghapus "${report.title ?? "Laporan"}" dari koleksi',
+        reportId: report.id,
+      );
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Laporan dihapus dari bookmark.',
+          ok
+              ? 'Laporan dihapus dari bookmark.'
+              : 'Gagal menghapus bookmark. Coba lagi.',
           style: HomeTextStyles.labelMd.copyWith(color: Colors.white),
         ),
         backgroundColor: const Color(0xFF1E293B),
@@ -56,10 +66,7 @@ class _AllBookmarksScreenState extends State<AllBookmarksScreen> {
       body: ListenableBuilder(
         listenable: ReportRepository.instance,
         builder: (context, _) {
-          final allReports = ReportRepository.instance.reports;
-          final bookmarks = allReports
-              .where((r) => r.isBookmarked)
-              .where((r) {
+          final bookmarks = ReportRepository.instance.bookmarks.where((r) {
             if (_searchQuery.trim().isEmpty) return true;
             final query = _searchQuery.toLowerCase();
             final title = (r.title ?? '').toLowerCase();

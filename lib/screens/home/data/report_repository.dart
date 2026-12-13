@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../database/bookmark_cache_dao.dart';
 import '../../../database/feed_cache_dao.dart';
 import '../../../services/report_api_service.dart';
 import '../../../widgets/map/report_geo_data.dart';
@@ -46,8 +47,11 @@ typedef ReportPageLoader = Future<ReportPage> Function({
 });
 
 class ReportRepository extends ChangeNotifier {
-  ReportRepository._({ReportPageLoader? loadPage, this._cache})
-    : _loadPage = loadPage ?? ReportApiService.getReports {
+  ReportRepository._({
+    ReportPageLoader? loadPage,
+    this._cache,
+    this._bookmarkCache,
+  }) : _loadPage = loadPage ?? ReportApiService.getReports {
     if (_cache != null) addListener(_saveToCache);
   }
 
@@ -55,18 +59,27 @@ class ReportRepository extends ChangeNotifier {
   factory ReportRepository.forTesting({
     required ReportPageLoader loadPage,
     FeedCacheDao? cache,
-  }) => ReportRepository._(loadPage: loadPage, cache: cache);
+    BookmarkCacheDao? bookmarkCache,
+  }) => ReportRepository._(
+    loadPage: loadPage,
+    cache: cache,
+    bookmarkCache: bookmarkCache,
+  );
 
   final ReportPageLoader _loadPage;
 
   /// Salinan halaman pertama Timeline di SQLite (null = tanpa cache).
   final FeedCacheDao? _cache;
+
+  /// Salinan koleksi Bookmark akun aktif di SQLite (null = tanpa cache).
+  final BookmarkCacheDao? _bookmarkCache;
   int _generation = 0;
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
 
   static final ReportRepository _instance = ReportRepository._(
     cache: FeedCacheDao(),
+    bookmarkCache: BookmarkCacheDao(),
   );
 
   /// Access the shared repository instance.
@@ -76,6 +89,8 @@ class ReportRepository extends ChangeNotifier {
   static const int pageSize = 20;
 
   List<ReportModel> _reports = [];
+  List<ReportModel> _bookmarks = [];
+  bool _hasLoadedBookmarks = false;
 
   // ── State paginasi feed ──
   int _page = 0;
@@ -99,6 +114,14 @@ class ReportRepository extends ChangeNotifier {
 
   /// Unmodifiable view of the current reports.
   List<ReportModel> get reports => List.unmodifiable(_reports);
+
+  /// Koleksi laporan yang dibookmark pengguna (FR-A7), didukung cache SQLite.
+  List<ReportModel> get bookmarks {
+    if (_hasLoadedBookmarks) {
+      return List.unmodifiable(_bookmarks);
+    }
+    return List.unmodifiable(_reports.where((r) => r.isBookmarked));
+  }
 
   /// Sedang memuat halaman pertama (buka Home / pull-to-refresh).
   bool get isLoading => _isLoading;
@@ -146,11 +169,22 @@ class ReportRepository extends ChangeNotifier {
 
   /// Update a report by its [id] and notify listeners.
   void updateById(String id, ReportModel report) {
+    var changed = false;
     final index = _reports.indexWhere((r) => r.id == id);
     if (index != -1) {
       _reports[index] = report;
-      notifyListeners();
+      changed = true;
     }
+    final bookmarkIndex = _bookmarks.indexWhere((r) => r.id == id);
+    if (bookmarkIndex != -1) {
+      if (report.isBookmarked) {
+        _bookmarks[bookmarkIndex] = report;
+      } else {
+        _bookmarks.removeAt(bookmarkIndex);
+      }
+      changed = true;
+    }
+    if (changed) notifyListeners();
   }
 
   /// Tambahkan laporan baru di urutan teratas (paling baru).
@@ -165,6 +199,11 @@ class ReportRepository extends ChangeNotifier {
     final index = _reports.indexWhere((r) => r.id == id);
     if (index != -1) {
       _reports.removeAt(index);
+    }
+    _bookmarks.removeWhere((r) => r.id == id);
+    final bookmarkCache = _bookmarkCache;
+    if (bookmarkCache != null) {
+      _cacheQueue = _cacheQueue.then((_) => bookmarkCache.remove(id));
     }
     _contentRevision += 1;
     notifyListeners();
@@ -213,12 +252,28 @@ class ReportRepository extends ChangeNotifier {
   @visibleForTesting
   Future<void> get pendingCacheWrites => _cacheQueue;
 
+  /// FR-A7: menampilkan koleksi Bookmark terakhir dari SQLite selagi menunggu
+  /// server atau saat perangkat offline.
+  Future<void> loadCachedBookmarks() async {
+    if (_bookmarkCache == null || _hasLoadedBookmarks) return;
+    final session = _cacheSession;
+    final cached = await _bookmarkCache.load();
+    if (cached.isEmpty || _hasLoadedBookmarks || session != _cacheSession) {
+      return;
+    }
+    _bookmarks = List.of(cached);
+    _hasLoadedBookmarks = true;
+    notifyListeners();
+  }
+
   /// Mengosongkan Timeline dan cache-nya saat logout, agar akun berikutnya
   /// tidak melihat status upvote/bookmark milik akun sebelumnya.
   Future<void> resetOnLogout() {
     _generation += 1;
     _cacheSession += 1;
     _reports = [];
+    _bookmarks = [];
+    _hasLoadedBookmarks = false;
     _page = 0;
     _hasMore = true;
     _isLoading = false;
@@ -233,6 +288,10 @@ class ReportRepository extends ChangeNotifier {
     _savedReports = const [];
     final cache = _cache;
     if (cache != null) _cacheQueue = _cacheQueue.then((_) => cache.clear());
+    final bookmarkCache = _bookmarkCache;
+    if (bookmarkCache != null) {
+      _cacheQueue = _cacheQueue.then((_) => bookmarkCache.clear());
+    }
     notifyListeners();
     return _cacheQueue;
   }
@@ -429,50 +488,121 @@ class ReportRepository extends ChangeNotifier {
     }
   }
 
-  /// FR-A6: Sinkronisasi status Bookmark ke backend (dengan optimistic UI update).
+  /// FR-A6: Sinkronisasi status Bookmark ke backend (dengan optimistic UI update
+  /// dan sinkronisasi cache SQLite `bookmark_cache`).
   Future<bool> syncBookmark(String id, bool isBookmarked) async {
     final idx = indexById(id);
+    final existingBookmarkIdx = _bookmarks.indexWhere((r) => r.id == id);
+    final previousBookmarkedReport =
+        existingBookmarkIdx != -1 ? _bookmarks[existingBookmarkIdx] : null;
+    final sourceReport = idx != -1 ? _reports[idx] : previousBookmarkedReport;
+
+    // 1. Optimistic update pada feed & daftar bookmark lokal
     if (idx != -1) {
-      updateAt(idx, _reports[idx].copyWith(isBookmarked: isBookmarked));
+      _reports[idx] = _reports[idx].copyWith(isBookmarked: isBookmarked);
     }
+    if (isBookmarked && sourceReport != null) {
+      _bookmarks.removeWhere((r) => r.id == id);
+      _bookmarks.insert(0, sourceReport.copyWith(isBookmarked: true));
+      _hasLoadedBookmarks = true;
+    } else if (!isBookmarked) {
+      _bookmarks.removeWhere((r) => r.id == id);
+    }
+    notifyListeners();
 
     try {
+      // 2. Kirim toggle ke backend
       final res = await ReportApiService.toggleBookmark(id);
       final currentIndex = indexById(id);
+      final latestReport =
+          currentIndex != -1 ? _reports[currentIndex] : sourceReport;
+
       if (currentIndex != -1) {
-        updateAt(
-          currentIndex,
-          _reports[currentIndex].copyWith(isBookmarked: res),
+        _reports[currentIndex] = _reports[currentIndex].copyWith(
+          isBookmarked: res,
         );
       }
+      if (res && latestReport != null) {
+        final bookmarkedCopy = latestReport.copyWith(isBookmarked: true);
+        _bookmarks.removeWhere((r) => r.id == id);
+        _bookmarks.insert(0, bookmarkedCopy);
+        _hasLoadedBookmarks = true;
+        final bookmarkCache = _bookmarkCache;
+        if (bookmarkCache != null) {
+          _cacheQueue = _cacheQueue.then(
+            (_) => bookmarkCache.upsert(bookmarkedCopy),
+          );
+        }
+      } else if (!res) {
+        _bookmarks.removeWhere((r) => r.id == id);
+        final bookmarkCache = _bookmarkCache;
+        if (bookmarkCache != null) {
+          _cacheQueue = _cacheQueue.then((_) => bookmarkCache.remove(id));
+        }
+      }
+      notifyListeners();
       return true;
     } catch (_) {
+      // Rollback state lokal jika request API gagal
       final currentIndex = indexById(id);
       if (currentIndex != -1) {
-        updateAt(
-          currentIndex,
-          _reports[currentIndex].copyWith(isBookmarked: !isBookmarked),
+        _reports[currentIndex] = _reports[currentIndex].copyWith(
+          isBookmarked: !isBookmarked,
         );
       }
+      if (!isBookmarked && previousBookmarkedReport != null) {
+        _bookmarks.removeWhere((r) => r.id == id);
+        _bookmarks.insert(0, previousBookmarkedReport);
+      } else if (isBookmarked) {
+        _bookmarks.removeWhere((r) => r.id == id);
+      }
+      notifyListeners();
       return false;
     }
   }
 
-  /// FR-A7: Mengambil koleksi bookmark dari backend untuk grid profil.
+  /// FR-A7: Mengambil koleksi bookmark dari backend untuk grid profil, lalu
+  /// menyimpannya ke SQLite (`bookmark_cache`) agar tetap tersedia saat offline.
   Future<List<ReportModel>> fetchBookmarks() async {
     try {
       final remoteBookmarks = await ReportApiService.getBookmarks();
-      // Tandai juga laporan terkait di feed lokal sebagai isBookmarked: true
-      for (final b in remoteBookmarks) {
-        final idx = indexById(b.id);
-        if (idx != -1) {
-          _reports[idx] = _reports[idx].copyWith(isBookmarked: true);
+      final remoteIds = remoteBookmarks.map((b) => b.id).toSet();
+      _bookmarks = remoteBookmarks
+          .map((b) => b.copyWith(isBookmarked: true))
+          .toList();
+      _hasLoadedBookmarks = true;
+
+      // Sinkronkan status isBookmarked pada feed lokal
+      for (var i = 0; i < _reports.length; i++) {
+        final inRemote = remoteIds.contains(_reports[i].id);
+        if (_reports[i].isBookmarked != inRemote) {
+          _reports[i] = _reports[i].copyWith(isBookmarked: inRemote);
         }
       }
+
+      final bookmarkCache = _bookmarkCache;
+      if (bookmarkCache != null) {
+        final savedAt = DateTime.now();
+        _cacheQueue = _cacheQueue.then(
+          (_) => bookmarkCache.replace(_bookmarks, savedAt),
+        );
+      }
       notifyListeners();
-      return remoteBookmarks;
+      return List.unmodifiable(_bookmarks);
     } catch (_) {
-      // Fallback: kembalikan laporan lokal yang memiliki flag isBookmarked
+      // Offline fallback: muat salinan terakhir dari SQLite jika belum di memori
+      if (!_hasLoadedBookmarks && _bookmarkCache != null) {
+        final cached = await _bookmarkCache.load();
+        if (cached.isNotEmpty) {
+          _bookmarks = List.of(cached);
+          _hasLoadedBookmarks = true;
+          notifyListeners();
+          return List.unmodifiable(_bookmarks);
+        }
+      }
+      if (_hasLoadedBookmarks) {
+        return List.unmodifiable(_bookmarks);
+      }
       return _reports.where((r) => r.isBookmarked).toList();
     }
   }
