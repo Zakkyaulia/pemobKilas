@@ -75,7 +75,7 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
     }
 
     // Username boleh diganti (QR profil ikut username baru); aturan sama dengan register.
-    final cleanUsername = username.replaceFirst('@', '');
+    final cleanUsername = username.replaceFirst('@', '').toLowerCase();
     if (!RegExp(r'^[a-zA-Z0-9_.]{3,30}$').hasMatch(cleanUsername)) {
       showError('Username 3–30 karakter: huruf, angka, titik, atau garis bawah.');
       return;
@@ -236,7 +236,10 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
                       )
                     : Text(
                         'Simpan Perubahan',
