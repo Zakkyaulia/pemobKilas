@@ -10,10 +10,8 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../models/auth_result.dart';
-import '../../widgets/auth/biometric_login_button.dart';
 import '../../widgets/auth/login_form.dart';
 import '../../widgets/auth/login_header.dart';
-import '../../widgets/auth/student_guide_link.dart';
 import '../../services/auth_session_service.dart';
 import '../main_screen.dart';
 import '../profile/data/user_profile_repository.dart';
@@ -34,9 +32,7 @@ import 'register_screen.dart';
 ///                      └── Column
 ///                           ├── LoginHeader
 ///                           ├── LoginForm
-///                           ├── Registration link
-///                           ├── BiometricLoginButton
-///                           └── StudentGuideLink
+///                           └── Registration link
 /// ```
 ///
 /// The screen is fully scrollable to prevent overflow when the
@@ -95,26 +91,6 @@ class LoginScreen extends StatelessWidget {
     );
   }
 
-  void _handleBiometric(BuildContext context) {
-    // [PRD/Figma MISMATCH] Biometric is for profile access, not login.
-    // This is a placeholder per Figma UI.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Fitur sidik jari tersedia untuk keamanan halaman profil.',
-          style: GoogleFonts.plusJakartaSans(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        backgroundColor: const Color(0xFF1E293B),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final viewInsets = MediaQuery.of(context).viewInsets;
@@ -154,15 +130,6 @@ class LoginScreen extends StatelessWidget {
 
                       // ── Registration Link ───────────────────────────
                       _buildRegistrationLink(context),
-                      const SizedBox(height: AppSpacing.xxl),
-
-                      // ── Biometric Quick Login ───────────────────────
-                      BiometricLoginButton(
-                        onTap: () => _handleBiometric(context),
-                      ),
-
-                      // ── Student Guide Link ──────────────────────────
-                      const StudentGuideLink(),
                       const SizedBox(height: AppSpacing.lg),
                     ],
                   ),

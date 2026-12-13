@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../services/user_api_service.dart';
 import '../../../theme/app_palette.dart';
 import '../../../theme/app_spacing.dart';
 import '../../../theme/home_colors.dart';
@@ -180,9 +181,25 @@ class ProfileHeader extends StatelessWidget {
       );
 
       if (picked != null) {
-        UserProfileRepository.instance.updateProfile(
-          fotoProfil: picked.path,
-        );
+        try {
+          await UserProfileRepository.instance.updateProfile(
+            fotoProfil: picked.path,
+          );
+        } on UserApiException catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  e.message,
+                  style: HomeTextStyles.labelMd.copyWith(color: Colors.white),
+                ),
+                backgroundColor: const Color(0xFFDC2626),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+          return;
+        }
 
         UserProfileRepository.instance.addActivity(
           actionType: ActivityActionType.ubahLaporan,

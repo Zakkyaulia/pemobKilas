@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../config/app_config.dart';
 import '../screens/profile/data/campus_users_data.dart';
@@ -313,6 +314,100 @@ abstract final class UserApiService {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw const UserApiException('Gagal menghapus riwayat aktivitas.');
+    }
+  }
+
+  /// Memperbarui data profil dan/atau foto profil (`PATCH /api/users/me`).
+  /// Mengembalikan map user terbaru dari server, atau melempar [UserApiException].
+  static Future<Map<String, dynamic>> updateMyProfile({
+    String? nama,
+    String? username,
+    String? bio,
+    String? fakultas,
+    String? jurusan,
+    String? avatarFilePath,
+    http.Client? client,
+  }) async {
+    final token = await AuthSessionService.getToken();
+    if (token == null || token.isEmpty) {
+      throw const UserApiException('Sesi login berakhir. Silakan masuk kembali.');
+    }
+
+    final uri = Uri.parse('${AppConfig.baseUrl}/api/users/me');
+
+    try {
+      final http.Response response;
+      if (avatarFilePath != null && avatarFilePath.isNotEmpty) {
+        final request = http.MultipartRequest('PATCH', uri);
+        request.headers['Authorization'] = 'Bearer $token';
+        request.headers['Accept'] = 'application/json';
+        if (nama != null) request.fields['nama'] = nama;
+        if (username != null) request.fields['username'] = username;
+        if (bio != null) request.fields['bio'] = bio;
+        if (fakultas != null) request.fields['fakultas'] = fakultas;
+        if (jurusan != null) request.fields['jurusan'] = jurusan;
+
+        final ext = avatarFilePath.split('.').last.toLowerCase();
+        final mediaType = switch (ext) {
+          'png' => MediaType('image', 'png'),
+          'webp' => MediaType('image', 'webp'),
+          _ => MediaType('image', 'jpeg'),
+        };
+        request.files.add(
+          await http.MultipartFile.fromPath(
+            'foto_profil',
+            avatarFilePath,
+            contentType: mediaType,
+          ),
+        );
+
+        final streamed = await request.send().timeout(AppConfig.requestTimeout);
+        response = await http.Response.fromStream(streamed);
+      } else {
+        final payload = <String, dynamic>{};
+        if (nama != null) payload['nama'] = nama;
+        if (username != null) payload['username'] = username;
+        if (bio != null) payload['bio'] = bio;
+        if (fakultas != null) payload['fakultas'] = fakultas;
+        if (jurusan != null) payload['jurusan'] = jurusan;
+
+        response = await _resolveClient(client)
+            .patch(
+              uri,
+              headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $token',
+              },
+              body: jsonEncode(payload),
+            )
+            .timeout(AppConfig.requestTimeout);
+      }
+
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final data = body['data'];
+        if (data is Map<String, dynamic>) return data;
+        throw const UserApiException('Respons server tidak lengkap.');
+      }
+
+      final err = body['error'];
+      final message = (err is Map && err['message'] is String)
+          ? err['message'] as String
+          : 'Gagal memperbarui profil (kode ${response.statusCode}).';
+      throw UserApiException(message);
+    } on UserApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const UserApiException('Koneksi ke server timeout. Coba lagi.');
+    } on SocketException {
+      throw const UserApiException(
+        'Tidak dapat terhubung ke server. Periksa koneksi Anda.',
+      );
+    } catch (_) {
+      throw const UserApiException(
+        'Gagal menyimpan perubahan profil. Coba lagi.',
+      );
     }
   }
 

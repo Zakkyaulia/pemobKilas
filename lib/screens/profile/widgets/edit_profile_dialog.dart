@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../services/user_api_service.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_palette.dart';
 import '../../../theme/app_spacing.dart';
@@ -32,6 +33,7 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
   late final TextEditingController _bioController;
   late final TextEditingController _jurusanController;
   late final TextEditingController _fakultasController;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -54,7 +56,8 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
     super.dispose();
   }
 
-  void _saveProfile() {
+  Future<void> _saveProfile() async {
+    if (_isSaving) return;
     final nama = _namaController.text.trim();
     final username = _usernameController.text.trim();
     final bio = _bioController.text.trim();
@@ -62,6 +65,7 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
     final fakultas = _fakultasController.text.trim();
 
     void showError(String message) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -79,21 +83,33 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
     }
 
     // Username boleh diganti (QR profil ikut username baru); aturan sama dengan register.
-    final cleanUsername = username.replaceFirst('@', '');
+    final cleanUsername = username.replaceFirst('@', '').toLowerCase();
     if (!RegExp(r'^[a-zA-Z0-9_.]{3,30}$').hasMatch(cleanUsername)) {
       showError('Username 3–30 karakter: huruf, angka, titik, atau garis bawah.');
       return;
     }
 
-    UserProfileRepository.instance.updateProfile(
-      nama: nama,
-      username: '@${cleanUsername.toLowerCase()}',
-      bio: bio,
-      // String kosong = dikosongkan (fakultas & jurusan opsional).
-      fakultas: fakultas,
-      jurusan: jurusan,
-    );
+    setState(() => _isSaving = true);
+    try {
+      await UserProfileRepository.instance.updateProfile(
+        nama: nama,
+        username: cleanUsername,
+        bio: bio,
+        // String kosong = dikosongkan (fakultas & jurusan opsional).
+        fakultas: fakultas,
+        jurusan: jurusan,
+      );
+    } on UserApiException catch (e) {
+      if (mounted) setState(() => _isSaving = false);
+      showError(e.message);
+      return;
+    } catch (_) {
+      if (mounted) setState(() => _isSaving = false);
+      showError('Gagal menyimpan perubahan profil. Coba lagi.');
+      return;
+    }
 
+    if (!mounted) return;
     Navigator.pop(context);
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -211,14 +227,23 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
                   ),
                   elevation: 0,
                 ),
-                onPressed: _saveProfile,
-                child: Text(
-                  'Simpan Perubahan',
-                  style: HomeTextStyles.labelLg.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
+                onPressed: _isSaving ? null : _saveProfile,
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        'Simpan Perubahan',
+                        style: HomeTextStyles.labelLg.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
               ),
             ),
           ],

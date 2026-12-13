@@ -270,22 +270,29 @@ class UserProfileRepository extends ChangeNotifier {
     }
   }
 
-  /// Mengubah data profil pengguna (FR-03).
-  void updateProfile({
+  /// Mengubah data profil pengguna dan menyimpannya ke backend (`PATCH /api/users/me`).
+  /// Melempar [UserApiException] jika gagal agar UI menampilkan pesan error yang jelas.
+  Future<void> updateProfile({
     String? nama,
     String? username,
     String? bio,
     String? fakultas,
     String? jurusan,
     String? fotoProfil,
-  }) {
-    _profile = _profile.copyWith(
+  }) async {
+    final updatedJson = await UserApiService.updateMyProfile(
       nama: nama,
       username: username,
       bio: bio,
       fakultas: fakultas,
       jurusan: jurusan,
-      fotoProfil: fotoProfil,
+      avatarFilePath: fotoProfil,
+    );
+
+    _profile = UserProfileModel.fromMap(updatedJson);
+    await AuthSessionService.saveSession(
+      identifier: _profile.email,
+      userData: updatedJson,
     );
     notifyListeners();
   }
