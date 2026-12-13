@@ -18,6 +18,7 @@ import '../home/data/report_repository.dart';
 import '../profile/data/user_profile_repository.dart';
 import 'package:latlong2/latlong.dart';
 import 'data/draft_repository.dart';
+import 'data/draft_sync_service.dart';
 import 'draft_screen.dart';
 import 'media_rules.dart';
 import 'models/draft_model.dart';
@@ -46,10 +47,18 @@ class CreateReportScreen extends StatefulWidget {
   const CreateReportScreen({
     super.key,
     this.initialDraft,
+    this.connectivityChecker,
+    this.draftRepository,
   });
 
   /// Draft yang ingin dilanjutkan penulisannya (null bila membuat laporan baru dari awal).
   final DraftModel? initialDraft;
+
+  /// Opsional override pengecekan koneksi (dipakai untuk pengujian widget).
+  final ConnectivityChecker? connectivityChecker;
+
+  /// Opsional override repository draft (dipakai untuk pengujian widget).
+  final DraftRepository? draftRepository;
 
   @override
   State<CreateReportScreen> createState() => _CreateReportScreenState();
@@ -97,6 +106,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   bool get _isFormLocked =>
       _gpsStatus == GpsLockStatus.locked && !_isInCampusArea;
   bool _allowPopWithoutPrompt = false;
+  bool _isSubmitting = false;
+
+  DraftRepository get _draftRepo =>
+      widget.draftRepository ?? DraftRepository.instance;
 
   static const int _maxDescriptionLength = 1500;
 
@@ -930,134 +943,157 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
   /// Menampilkan dialog konfirmasi sebelum benar-benar mengirim laporan.
   Future<void> _confirmAndSubmitReport() async {
-    final title = _titleController.text.trim();
-    final description = _descriptionController.text.trim();
+    if (_isSubmitting) return;
+    _isSubmitting = true;
+    try {
+      final title = _titleController.text.trim();
+      final description = _descriptionController.text.trim();
 
-    // FR-04: minimal satu foto/video (sama dengan validasi server).
-    if (_mediaFiles.isEmpty) {
-      _showErrorSnackBar('Lampirkan minimal satu foto atau video sebagai bukti laporan.');
-      return;
-    }
-
-    if (title.isEmpty) {
-      _showErrorSnackBar('Mohon masukkan judul laporan.');
-      return;
-    }
-
-    if (description.isEmpty) {
-      _showErrorSnackBar('Mohon masukkan keterangan laporan.');
-      return;
-    }
-
-    if (description.length > _maxDescriptionLength) {
-      _showErrorSnackBar(
-          'Keterangan laporan tidak boleh melebihi $_maxDescriptionLength karakter.');
-      return;
-    }
-
-    // ── Validasi Wajib: Titik Koordinat GPS Harus Terkunci Terlebih Dahulu ──
-    if (_gpsStatus != GpsLockStatus.locked || _latitude == null || _longitude == null) {
-      _showGpsRequiredDialog();
-      return;
-    }
-
-    // ── Validasi Wajib: Lokasi Harus Berada di Dalam Batas Kampus UNAND ──
-    if (!CampusBoundary.contains(LatLng(_latitude!, _longitude!))) {
-      _showErrorSnackBar(
-          'Lokasi Anda berada di luar area kampus UNAND. Laporan hanya dapat dikirim dari dalam area kampus.');
-      return;
-    }
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppPalette.surface(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(_kRadiusLg),
-        ),
-        title: Text(
-          'Kirim Laporan Sekarang?',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: AppPalette.textPrimary(context),
-            height: 1.2,
-          ),
-        ),
-        content: Text(
-          'Pastikan informasi judul, deskripsi permasalahan, dan bukti visual yang Anda lampirkan sudah sesuai dan akurat.',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 13,
-            color: AppPalette.textSecondary(context),
-            height: 1.4,
-          ),
-        ),
-        actions: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: AppPalette.divider(context)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(_kRadiusMd),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(
-                    'Periksa Lagi',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppPalette.textSecondary(context),
-                      height: 1.1,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _kPrimary,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(_kRadiusMd),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(
-                    'Ya, Kirim',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                      height: 1.1,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    // Jika nama lokasi masih dicari, tunggu hasilnya (maks. timeout geocoding)
-    // agar yang tersimpan bukan teks status seperti "Mencari detail lokasi...".
-    final pending = _pendingGeocode;
-    if (_resolvedLocationName == null && pending != null) {
-      final name = await pending;
-      if (!mounted) return;
-      if (identical(_pendingGeocode, pending) && name != null && name.isNotEmpty) {
-        _resolvedLocationName = name;
+      // FR-04: minimal satu foto/video (sama dengan validasi server).
+      if (_mediaFiles.isEmpty) {
+        _showErrorSnackBar(
+          'Lampirkan minimal satu foto atau video sebagai bukti laporan.',
+        );
+        return;
       }
+
+      if (title.isEmpty) {
+        _showErrorSnackBar('Mohon masukkan judul laporan.');
+        return;
+      }
+
+      if (description.isEmpty) {
+        _showErrorSnackBar('Mohon masukkan keterangan laporan.');
+        return;
+      }
+
+      if (description.length > _maxDescriptionLength) {
+        _showErrorSnackBar(
+          'Keterangan laporan tidak boleh melebihi $_maxDescriptionLength karakter.',
+        );
+        return;
+      }
+
+      // ── Validasi Wajib: Titik Koordinat GPS Harus Terkunci Terlebih Dahulu ──
+      if (_gpsStatus != GpsLockStatus.locked ||
+          _latitude == null ||
+          _longitude == null) {
+        _showGpsRequiredDialog();
+        return;
+      }
+
+      // ── Validasi Wajib: Lokasi Harus Berada di Dalam Batas Kampus UNAND ──
+      if (!CampusBoundary.contains(LatLng(_latitude!, _longitude!))) {
+        _showErrorSnackBar(
+          'Lokasi Anda berada di luar area kampus UNAND. Laporan hanya dapat dikirim dari dalam area kampus.',
+        );
+        return;
+      }
+
+      // ── FR-C2: Jika perangkat offline, otomatis simpan ke draft & beri pesan mengambang ──
+      final isOnline = await (widget.connectivityChecker?.call() ??
+          DraftSyncService.instance.checkOnline());
+      if (!mounted) return;
+      if (!isOnline) {
+        await _autoSaveDraftOnOffline();
+        return;
+      }
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppPalette.surface(context),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(_kRadiusLg),
+          ),
+          title: Text(
+            'Kirim Laporan Sekarang?',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppPalette.textPrimary(context),
+              height: 1.2,
+            ),
+          ),
+          content: Text(
+            'Pastikan informasi judul, deskripsi permasalahan, dan bukti visual yang Anda lampirkan sudah sesuai dan akurat.',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 13,
+              color: AppPalette.textSecondary(context),
+              height: 1.4,
+            ),
+          ),
+          actions: [
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: AppPalette.divider(context)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(_kRadiusMd),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: Text(
+                      'Periksa Lagi',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppPalette.textSecondary(context),
+                        height: 1.1,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _kPrimary,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(_kRadiusMd),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: Text(
+                      'Ya, Kirim',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        height: 1.1,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed != true) return;
+
+      // Jika nama lokasi masih dicari, tunggu hasilnya (maks. timeout geocoding)
+      // agar yang tersimpan bukan teks status seperti "Mencari detail lokasi...".
+      final pending = _pendingGeocode;
+      if (_resolvedLocationName == null && pending != null) {
+        final name = await pending;
+        if (!mounted) return;
+        if (identical(_pendingGeocode, pending) &&
+            name != null &&
+            name.isNotEmpty) {
+          _resolvedLocationName = name;
+        }
+      }
+      await _executeSubmitReport(title, description);
+    } finally {
+      _isSubmitting = false;
     }
-    _executeSubmitReport(title, description);
   }
 
   Future<void> _executeSubmitReport(String title, String description) async {
@@ -1114,7 +1150,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       if (!mounted) return;
       Navigator.pop(context); // Tutup loading dialog
       if (e.isNetworkError) {
-        await _offerSaveDraftOnOffline();
+        await _autoSaveDraftOnOffline();
       } else {
         _showErrorSnackBar(e.message);
       }
@@ -1132,7 +1168,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
     // Jika laporan berasal dari draft, hapus draft + salinan media lokalnya
     if (widget.initialDraft != null) {
-      await DraftRepository.instance.completeUploadedDraft(
+      await _draftRepo.completeUploadedDraft(
         widget.initialDraft!.id,
       );
     }
@@ -1220,86 +1256,51 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Menawarkan simpan ke draft jika upload gagal karena offline/timeout (FR-C2).
-  Future<void> _offerSaveDraftOnOffline() async {
-    final save = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppPalette.surface(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(_kRadiusLg),
-        ),
-        title: Text(
-          'Koneksi Internet Terputus',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: AppPalette.textPrimary(context),
-          ),
-        ),
-        content: Text(
-          'Laporan belum dapat dikirim karena tidak ada koneksi internet. Simpan sebagai draft lokal agar otomatis terunggah saat koneksi kembali pulih?',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 13,
-            color: AppPalette.textSecondary(context),
-            height: 1.4,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(
-              'Tetap Edit',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppPalette.textSecondary(context),
-              ),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _kPrimary,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(_kRadiusMd),
-              ),
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              'Simpan ke Draft',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (save != true || !mounted) return;
+  /// Menyimpan laporan otomatis ke draft lokal saat offline dan menampilkan
+  /// pesan mengambang (FR-C2).
+  Future<void> _autoSaveDraftOnOffline() async {
     await _saveCurrentAsDraft();
     if (!mounted) return;
     setState(() {
       _allowPopWithoutPrompt = true;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Disimpan ke Draft (Menunggu). Akan otomatis diunggah saat online.',
-          style: GoogleFonts.plusJakartaSans(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(
+                Icons.cloud_off_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Anda sedang offline. Laporan disimpan otomatis ke dalam draft laporan.',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
           ),
+          backgroundColor: const Color(0xFF0F172A),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          duration: const Duration(seconds: 4),
         ),
-        backgroundColor: const Color(0xFF0F172A),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-    Navigator.of(context).pop();
+      );
   }
 
   /// Menampilkan dialog konfirmasi sebelum menyimpan laporan ke Draft lokal.
@@ -1434,7 +1435,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       createdAt: widget.initialDraft?.createdAt ?? DateTime.now(),
       updatedAt: DateTime.now(),
     );
-    await DraftRepository.instance.saveDraft(draft);
+    await _draftRepo.saveDraft(draft);
   }
 
   /// Menampilkan dialog konfirmasi saat tombol Back ditekan dan ada draf/media belum disimpan.

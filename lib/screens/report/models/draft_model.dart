@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../../widgets/home/video_player_box.dart';
 
 /// Status unggah draft laporan (FR-C2).
@@ -265,4 +267,69 @@ class DraftModel {
 
   factory DraftModel.fromJson(Map<String, dynamic> json) =>
       DraftModel.fromMap(json);
+
+  /// Mengonversi [DraftModel] ke baris kolom tabel SQLite `drafts`.
+  Map<String, dynamic> toSqlMap() {
+    return {
+      'id': id,
+      'user_id': userId,
+      'title': title,
+      'description': description,
+      'selected_category': selectedCategory,
+      'media_paths': jsonEncode(mediaPaths),
+      'media_types': jsonEncode(mediaTypes),
+      'location_name': locationName,
+      'coordinates': coordinates,
+      'latitude': latitude,
+      'longitude': longitude,
+      'status': status.name,
+      'error_message': errorMessage,
+      'retry_count': retryCount,
+      'created_at': createdAt.toUtc().toIso8601String(),
+      'updated_at': updatedAt.toUtc().toIso8601String(),
+    };
+  }
+
+  /// Membentuk [DraftModel] dari baris tabel SQLite `drafts`.
+  factory DraftModel.fromSqlMap(Map<String, dynamic> row) {
+    List<String> decodeStringList(dynamic raw) {
+      if (raw is List) {
+        return raw.map((e) => e.toString()).toList();
+      }
+      if (raw is String && raw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is List) {
+            return decoded.map((e) => e.toString()).toList();
+          }
+        } catch (_) {}
+      }
+      return const [];
+    }
+
+    return DraftModel.fromMap({
+      'id': row['id'],
+      'userId': row['user_id'],
+      'title': row['title'],
+      'description': row['description'],
+      'selectedCategory': row['selected_category'],
+      'mediaPaths': decodeStringList(row['media_paths']),
+      'mediaTypes': decodeStringList(row['media_types']),
+      'locationName': row['location_name'],
+      'coordinates': row['coordinates'],
+      'latitude': row['latitude'],
+      'longitude': row['longitude'],
+      'status': row['status'],
+      'errorMessage': row['error_message'],
+      'retryCount': row['retry_count'],
+      'createdAt':
+          DateTime.tryParse(row['created_at']?.toString() ?? '')
+              ?.toLocal()
+              .toIso8601String(),
+      'updatedAt':
+          DateTime.tryParse(row['updated_at']?.toString() ?? '')
+              ?.toLocal()
+              .toIso8601String(),
+    });
+  }
 }

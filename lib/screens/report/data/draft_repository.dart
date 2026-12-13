@@ -5,36 +5,44 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../database/draft_dao.dart';
 import '../../../services/auth_session_service.dart';
 import '../models/draft_model.dart';
 
 /// Repository lokal singleton pengelola draft laporan (ChangeNotifier).
 ///
 /// Fitur (FR-C2, FR-C3, FR-C4):
-/// - Persistensi lokal menggunakan [SharedPreferences]
+/// - Persistensi lokal menggunakan **SQLite** (`kilas_lokal.db` tabel `drafts`
+///   melalui [DraftDao]) pada platform yang didukung, dengan migrasi otomatis
+///   dari data lama [SharedPreferences] serta fallback untuk Web/Desktop non-SQLite.
 /// - Isolasi draft per `userId` pengguna aktif
 /// - Penyalinan file media ke direktori permanen aplikasi (`getApplicationDocumentsDirectory`)
 ///   dan pembersihan file media lokal saat draft dihapus atau berhasil diunggah
 class DraftRepository extends ChangeNotifier {
   DraftRepository._({
+    DraftDao? dao,
     Future<Directory> Function()? docsDirProvider,
     this._copyMediaFiles = true,
-  }) : _docsDirProvider = docsDirProvider ?? getApplicationDocumentsDirectory;
+  }) : _dao = dao ?? DraftDao(),
+       _docsDirProvider = docsDirProvider ?? getApplicationDocumentsDirectory;
 
   @visibleForTesting
   factory DraftRepository.forTesting({
+    DraftDao? dao,
     Future<Directory> Function()? docsDirProvider,
     bool copyMediaFiles = false,
   }) => DraftRepository._(
+    dao: dao,
     docsDirProvider: docsDirProvider,
     copyMediaFiles: copyMediaFiles,
   );
 
   static final DraftRepository instance = DraftRepository._();
 
-  static const String _storageKey = 'kilas_local_drafts_v1';
+  static const String _legacyStorageKey = 'kilas_local_drafts_v1';
   static const String _mediaFolderName = 'kilas_draft_media';
 
+  final DraftDao _dao;
   final Future<Directory> Function() _docsDirProvider;
   final bool _copyMediaFiles;
 
@@ -44,6 +52,9 @@ class DraftRepository extends ChangeNotifier {
 
   /// ID pengguna aktif yang sedang login.
   String get currentUserId => _currentUserId;
+
+  /// Apakah saat ini penyimpanan aktif menggunakan SQLite.
+  bool get usesSqlite => _dao.isSupported;
 
   /// Daftar draft milik pengguna aktif saat ini (immutable).
   List<DraftModel> get drafts => List.unmodifiable(
@@ -67,43 +78,80 @@ class DraftRepository extends ChangeNotifier {
     return d.userId == _currentUserId;
   }
 
-  /// Memuat draft tersimpan dari [SharedPreferences] dan memulihkan status.
+  /// Memuat draft tersimpan dari SQLite (atau fallback storage) dan memulihkan status.
   Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
 
-    final savedUser = await AuthSessionService.getSavedUser();
-    if (savedUser != null) {
-      _currentUserId =
-          (savedUser['user_id'] ?? savedUser['userId'] ?? '').toString();
+    final savedUserId = await AuthSessionService.getSavedUserId();
+    if (savedUserId.isNotEmpty) {
+      _currentUserId = savedUserId;
     }
 
     await reloadFromStorage();
   }
 
+  /// Memuat ulang seluruh draft dari SQLite (dan memigrasikan data lama
+  /// di [SharedPreferences] jika masih ada).
   Future<void> reloadFromStorage() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
-      _allDrafts.clear();
-      if (raw != null && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw);
-        if (decoded is List) {
-          for (final item in decoded) {
-            if (item is Map<String, dynamic>) {
-              var draft = DraftModel.fromMap(item);
-              // Jika aplikasi sempat tertutup saat mengunggah, kembalikan ke Menunggu.
-              if (draft.status == DraftStatus.mengunggah) {
-                draft = draft.copyWith(status: DraftStatus.menunggu);
-              }
-              _allDrafts.add(draft);
-            }
-          }
-        }
+      if (_dao.isSupported) {
+        await _migrateLegacyPrefsToSqlite();
+        await _dao.resetStuckUploading();
+        final loaded = await _dao.loadAll();
+        _allDrafts
+          ..clear()
+          ..addAll(loaded);
+      } else {
+        await _loadFromPrefsFallback();
       }
       notifyListeners();
     } catch (_) {
       // Abaikan jika storage gagal dibaca
+    }
+  }
+
+  Future<void> _migrateLegacyPrefsToSqlite() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_legacyStorageKey);
+      if (raw == null || raw.isEmpty) return;
+
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        for (final item in decoded) {
+          if (item is Map<String, dynamic>) {
+            var draft = DraftModel.fromMap(item);
+            if (draft.status == DraftStatus.mengunggah) {
+              draft = draft.copyWith(status: DraftStatus.menunggu);
+            }
+            await _dao.upsert(draft);
+          }
+        }
+      }
+      await prefs.remove(_legacyStorageKey);
+    } catch (_) {
+      // Abaikan jika gagal migrasi data lama
+    }
+  }
+
+  Future<void> _loadFromPrefsFallback() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_legacyStorageKey);
+    _allDrafts.clear();
+    if (raw != null && raw.isNotEmpty) {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        for (final item in decoded) {
+          if (item is Map<String, dynamic>) {
+            var draft = DraftModel.fromMap(item);
+            if (draft.status == DraftStatus.mengunggah) {
+              draft = draft.copyWith(status: DraftStatus.menunggu);
+            }
+            _allDrafts.add(draft);
+          }
+        }
+      }
     }
   }
 
@@ -114,11 +162,11 @@ class DraftRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _persist() async {
+  Future<void> _persistPrefsFallback() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final encoded = jsonEncode(_allDrafts.map((d) => d.toMap()).toList());
-      await prefs.setString(_storageKey, encoded);
+      await prefs.setString(_legacyStorageKey, encoded);
     } catch (_) {
       // Abaikan jika gagal menulis ke storage
     }
@@ -226,7 +274,11 @@ class DraftRepository extends ChangeNotifier {
       _allDrafts.insert(0, normalized);
     }
 
-    await _persist();
+    if (_dao.isSupported) {
+      await _dao.upsert(normalized);
+    } else {
+      await _persistPrefsFallback();
+    }
     notifyListeners();
     return normalized;
   }
@@ -244,13 +296,25 @@ class DraftRepository extends ChangeNotifier {
     if (index < 0) return;
 
     final d = _allDrafts[index];
+    final nextRetryCount =
+        status == DraftStatus.gagal ? d.retryCount + 1 : d.retryCount;
     _allDrafts[index] = d.copyWith(
       status: status,
       errorMessage: status == DraftStatus.gagal ? errorMessage : null,
       clearErrorMessage: status != DraftStatus.gagal,
-      retryCount: status == DraftStatus.gagal ? d.retryCount + 1 : d.retryCount,
+      retryCount: nextRetryCount,
     );
-    await _persist();
+
+    if (_dao.isSupported) {
+      await _dao.updateStatus(
+        id,
+        status,
+        errorMessage: errorMessage,
+        retryCount: nextRetryCount,
+      );
+    } else {
+      await _persistPrefsFallback();
+    }
     notifyListeners();
   }
 
@@ -258,7 +322,11 @@ class DraftRepository extends ChangeNotifier {
   Future<void> completeUploadedDraft(String id) async {
     _allDrafts.removeWhere((d) => d.id == id);
     await _deleteDraftMediaDir(id);
-    await _persist();
+    if (_dao.isSupported) {
+      await _dao.deleteById(id);
+    } else {
+      await _persistPrefsFallback();
+    }
     notifyListeners();
   }
 
@@ -274,7 +342,11 @@ class DraftRepository extends ChangeNotifier {
 
     _allDrafts.removeAt(index);
     await _deleteDraftMediaDir(id);
-    await _persist();
+    if (_dao.isSupported) {
+      await _dao.deleteById(id);
+    } else {
+      await _persistPrefsFallback();
+    }
     notifyListeners();
     return true;
   }
@@ -305,7 +377,11 @@ class DraftRepository extends ChangeNotifier {
     }
 
     if (removable.isNotEmpty) {
-      await _persist();
+      if (_dao.isSupported) {
+        await _dao.deleteByIds(removable.map((d) => d.id).toList());
+      } else {
+        await _persistPrefsFallback();
+      }
       notifyListeners();
     }
     return removable.length;

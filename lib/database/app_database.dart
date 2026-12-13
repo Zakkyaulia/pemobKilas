@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 /// Isinya hanya salinan untuk mode offline dan data milik perangkat:
 /// - `feed_cache`     : halaman pertama Timeline Global (FR-B1)
 /// - `search_history` : riwayat pencarian laporan & pengguna (FR-B3, FR-B4)
+/// - `drafts`         : draf laporan offline per akun (FR-C2, FR-C3, FR-C4)
 ///
 /// Menambah tabel baru: naikkan [_version], buat tabelnya di [_createTables]
 /// (instalasi baru) dan di `onUpgrade` (aplikasi yang sudah terpasang).
@@ -23,7 +24,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   static const String _fileName = 'kilas_lokal.db';
-  static const int _version = 1;
+  static const int _version = 2;
 
   final DatabaseFactory? _factory;
   final String? _path;
@@ -59,6 +60,7 @@ class AppDatabase {
       options: OpenDatabaseOptions(
         version: _version,
         onCreate: (db, _) => _createTables(db),
+        onUpgrade: (db, oldVersion, _) => _upgradeTables(db, oldVersion),
       ),
     );
   }
@@ -89,6 +91,40 @@ class AppDatabase {
         searched_at INTEGER NOT NULL,
         UNIQUE (user_id, type, keyword)
       )
+    ''');
+    await _createDraftsTable(db);
+  }
+
+  static Future<void> _upgradeTables(Database db, int oldVersion) async {
+    if (oldVersion < 2) {
+      await _createDraftsTable(db);
+    }
+  }
+
+  static Future<void> _createDraftsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS drafts (
+        id                TEXT PRIMARY KEY,
+        user_id           TEXT NOT NULL,
+        title             TEXT,
+        description       TEXT,
+        selected_category TEXT NOT NULL,
+        media_paths       TEXT NOT NULL,
+        media_types       TEXT NOT NULL,
+        location_name     TEXT,
+        coordinates       TEXT,
+        latitude          REAL,
+        longitude         REAL,
+        status            TEXT NOT NULL,
+        error_message     TEXT,
+        retry_count       INTEGER NOT NULL DEFAULT 0,
+        created_at        TEXT NOT NULL,
+        updated_at        TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_drafts_user_updated
+      ON drafts (user_id, updated_at DESC)
     ''');
   }
 }

@@ -69,6 +69,9 @@ class DraftSyncService with WidgetsBindingObserver {
 
   bool get isSyncing => _isSyncing;
 
+  /// Mengecek apakah perangkat saat ini memiliki koneksi jaringan aktif.
+  Future<bool> checkOnline() => _connectivityChecker();
+
   static Future<ReportModel> _defaultUploader(DraftModel draft) {
     return ReportRepository.instance.submitNewReport(
       title: draft.title!.trim(),

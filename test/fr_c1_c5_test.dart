@@ -1,19 +1,28 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pemob_kilas/database/app_database.dart';
+import 'package:pemob_kilas/database/draft_dao.dart';
 import 'package:pemob_kilas/screens/home/models/report_model.dart';
 import 'package:pemob_kilas/screens/notification/data/notification_repository.dart';
+import 'package:pemob_kilas/screens/profile/data/user_profile_repository.dart';
 import 'package:pemob_kilas/screens/profile/models/user_profile_model.dart';
+import 'package:pemob_kilas/screens/report/create_report_screen.dart';
 import 'package:pemob_kilas/screens/report/data/draft_repository.dart';
 import 'package:pemob_kilas/screens/report/data/draft_sync_service.dart';
 import 'package:pemob_kilas/screens/report/models/draft_model.dart';
 import 'package:pemob_kilas/services/auth_session_service.dart';
 import 'package:pemob_kilas/services/report_api_service.dart';
 import 'package:pemob_kilas/services/user_api_service.dart';
+import 'package:pemob_kilas/theme/app_theme.dart';
+import 'package:pemob_kilas/theme/home_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 ReportModel _sampleReport(String id) => ReportModel.fromMap({
   'id': id,
@@ -28,6 +37,12 @@ ReportModel _sampleReport(String id) => ReportModel.fromMap({
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  sqfliteFfiInit();
+
+  AppDatabase createTestDb() => AppDatabase.forTesting(
+    factory: databaseFactoryFfiNoIsolate,
+    path: inMemoryDatabasePath,
+  );
 
   group('FR-C1: Pusat Notifikasi (REST API tanpa Firebase)', () {
     test('Memuat items + unreadCount, tandai dibaca, dan hapus', () async {
@@ -109,11 +124,13 @@ void main() {
     });
   });
 
-  group('FR-C2, FR-C3, FR-C4: Draft Offline, Edit, Hapus, & Auto-Sync', () {
-    test('Isolasi user, persistensi media lokal, edit tanpa duplikasi, dan guard hapus saat mengunggah', () async {
+  group('FR-C2, FR-C3, FR-C4: Draft Offline (SQLite), Edit, Hapus, & Auto-Sync', () {
+    test('Persistensi SQLite, isolasi user, media lokal, edit tanpa duplikasi, dan guard hapus saat mengunggah', () async {
       SharedPreferences.setMockInitialValues({});
       final tempRoot = await Directory.systemTemp.createTemp('kilas_draft_test_');
+      final db = createTestDb();
       addTearDown(() async {
+        await db.close();
         if (await tempRoot.exists()) {
           await tempRoot.delete(recursive: true);
         }
@@ -122,11 +139,14 @@ void main() {
       final sourceImage = File('${tempRoot.path}/picked.jpg');
       await sourceImage.writeAsBytes([1, 2, 3, 4]);
 
+      final dao = DraftDao(database: db);
       final repo = DraftRepository.forTesting(
+        dao: dao,
         docsDirProvider: () async => tempRoot,
         copyMediaFiles: true,
       );
       await repo.init();
+      expect(repo.usesSqlite, isTrue);
       repo.setCurrentUser('user-a');
 
       final saved = await repo.saveDraft(
@@ -149,6 +169,18 @@ void main() {
       expect(saved.mediaPaths.single, isNot(sourceImage.path));
       expect(File(saved.mediaPaths.single).existsSync(), isTrue);
 
+      // Simulasikan restart aplikasi dengan membaca ulang dari SQLite (DraftRepository baru)
+      final reopenedRepo = DraftRepository.forTesting(
+        dao: dao,
+        docsDirProvider: () async => tempRoot,
+        copyMediaFiles: true,
+      );
+      await reopenedRepo.init();
+      reopenedRepo.setCurrentUser('user-a');
+      expect(reopenedRepo.draftCount, 1);
+      expect(reopenedRepo.getDraft('draft-1')?.title, 'Lampu Jalan Mati');
+      expect(reopenedRepo.getDraft('draft-1')?.mediaPaths, saved.mediaPaths);
+
       // Isolasi akun: user-b tidak boleh melihat draft milik user-a
       repo.setCurrentUser('user-b');
       expect(repo.draftCount, 0);
@@ -165,18 +197,53 @@ void main() {
       expect(edited.status, DraftStatus.menunggu);
       expect(edited.errorMessage, isNull);
 
-      // Guard hapus saat status mengunggah
+      // Pastikan status reset saat reload bila sempat tertahan di mengunggah
       await repo.updateStatus('draft-1', DraftStatus.mengunggah);
       final deletedWhileUploading = await repo.deleteDraft('draft-1');
       expect(deletedWhileUploading, isFalse);
       expect(repo.draftCount, 1);
 
-      // Setelah status menunggu, delete menghapus draft & file media salinan
+      await reopenedRepo.reloadFromStorage();
+      expect(reopenedRepo.getDraft('draft-1')?.status, DraftStatus.menunggu);
+
+      // Setelah status menunggu, delete menghapus draft dari SQLite & file media salinan
       await repo.updateStatus('draft-1', DraftStatus.menunggu);
       final deleted = await repo.deleteDraft('draft-1');
       expect(deleted, isTrue);
       expect(repo.draftCount, 0);
+      expect(await dao.loadAll(), isEmpty);
       expect(File(saved.mediaPaths.single).existsSync(), isFalse);
+    });
+
+    test('Migrasi otomatis data draft lama dari SharedPreferences ke SQLite', () async {
+      final legacyDraft = DraftModel(
+        id: 'legacy-1',
+        userId: 'user-a',
+        title: 'Draft Lama',
+        description: 'Tersimpan sebelum migrasi SQLite',
+        mediaPaths: const ['/tmp/legacy.jpg'],
+        latitude: -0.9142,
+        longitude: 100.4608,
+        createdAt: DateTime(2026, 12, 8),
+        updatedAt: DateTime(2026, 12, 8),
+      );
+      SharedPreferences.setMockInitialValues({
+        'kilas_local_drafts_v1': jsonEncode([legacyDraft.toMap()]),
+      });
+
+      final db = createTestDb();
+      addTearDown(() => db.close());
+      final dao = DraftDao(database: db);
+      final repo = DraftRepository.forTesting(dao: dao, copyMediaFiles: false);
+      await repo.init();
+      repo.setCurrentUser('user-a');
+
+      expect(repo.draftCount, 1);
+      expect(repo.getDraft('legacy-1')?.title, 'Draft Lama');
+      expect((await dao.loadAll()).single.id, 'legacy-1');
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('kilas_local_drafts_v1'), isNull);
     });
 
     test('Auto-sync hanya memproses status Menunggu dan tidak terjebak infinite retry loop saat gagal', () async {
@@ -187,7 +254,12 @@ void main() {
         userData: {'user_id': 'user-a', 'email': 'test@gmail.com', 'username': 'test', 'nama': 'Test'},
       );
 
-      final repo = DraftRepository.forTesting(copyMediaFiles: false);
+      final db = createTestDb();
+      addTearDown(() => db.close());
+      final repo = DraftRepository.forTesting(
+        dao: DraftDao(database: db),
+        copyMediaFiles: false,
+      );
       await repo.init();
       repo.setCurrentUser('user-a');
 
@@ -245,6 +317,117 @@ void main() {
       expect(secondRun.failed, 0);
       expect(failAttempts, 1);
     });
+
+    testWidgets(
+      'Menekan Kirim Laporan Sekarang saat offline otomatis simpan draft dan tampilkan pesan mengambang',
+      (tester) async {
+        GoogleFonts.config.allowRuntimeFetching = false;
+        SharedPreferences.setMockInitialValues({});
+        tester.view.physicalSize = const Size(900, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        late Directory tempDir;
+        late File mediaFile;
+        await tester.runAsync(() async {
+          tempDir = await Directory.systemTemp.createTemp('kilas_off_ui_');
+          mediaFile = File('${tempDir.path}/bukti.png');
+          // 1x1 transparent PNG valid agar Image.file tidak memicu error decode.
+          await mediaFile.writeAsBytes([
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+            0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+            0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+            0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+            0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+            0x42, 0x60, 0x82,
+          ]);
+        });
+
+        final repo = DraftRepository.forTesting(
+          copyMediaFiles: false,
+        );
+        await repo.init();
+        final activeUserId = UserProfileRepository.instance.profile.userId;
+        repo.setCurrentUser(activeUserId);
+
+        final initialDraft = DraftModel(
+          id: 'draft-offline-1',
+          userId: activeUserId,
+          title: 'AC Mati di FTI',
+          description: 'Ruang kuliah panas sejak pagi.',
+          selectedCategory: 'Kondisi Kampus',
+          mediaPaths: [mediaFile.path],
+          locationName: 'Gedung FTI UNAND',
+          coordinates: '-0.914200, 100.460800',
+          latitude: -0.9142,
+          longitude: 100.4608,
+          status: DraftStatus.menunggu,
+          createdAt: DateTime(2026, 12, 13, 7, 0),
+          updatedAt: DateTime(2026, 12, 13, 7, 0),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light.copyWith(
+              extensions: <ThemeExtension<dynamic>>[StatusColors.light],
+            ),
+            home: Builder(
+              builder: (ctx) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(ctx).push(
+                        MaterialPageRoute(
+                          builder: (_) => CreateReportScreen(
+                            initialDraft: initialDraft,
+                            connectivityChecker: () async => false,
+                            draftRepository: repo,
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Buka Form'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Buka Form'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        final submitButton = find.text('Kirim Laporan Sekarang');
+        await tester.ensureVisible(submitButton);
+        await tester.pump();
+        await tester.tap(submitButton);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 500));
+
+        expect(repo.draftCount, 1);
+        expect(repo.drafts.single.title, 'AC Mati di FTI');
+        expect(repo.drafts.single.status, DraftStatus.menunggu);
+        expect(
+          find.text(
+            'Anda sedang offline. Laporan disimpan otomatis ke dalam draft laporan.',
+          ),
+          findsOneWidget,
+        );
+
+        final snackBars = tester.widgetList<SnackBar>(find.byType(SnackBar)).toList();
+        expect(snackBars, isNotEmpty);
+        expect(snackBars.last.behavior, SnackBarBehavior.floating);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 5));
+        await tester.runAsync(() => tempDir.delete(recursive: true));
+      },
+    );
   });
 
   group('FR-C5: Riwayat Aktivitas Pribadi', () {
