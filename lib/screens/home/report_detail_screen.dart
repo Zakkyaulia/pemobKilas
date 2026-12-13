@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/home_colors.dart';
 import '../../theme/home_text_styles.dart';
+import '../../utils/report_share_helper.dart';
 import '../../widgets/home/report_media_gallery.dart';
 import '../../widgets/home/report_card_footer.dart';
 import '../../widgets/home/report_card_header.dart';
@@ -137,44 +137,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   }
 
   Future<void> _handleShare() async {
-    // Menyalin tautan unik laporan secara nyata ke clipboard perangkat
-    await Clipboard.setData(
-      ClipboardData(text: 'https://kilas.app/p/${_report.id}'),
-    );
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.check_circle,
-                size: 18,
-                color: HomeColors.statusResolved,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Tautan disalin ke clipboard',
-                style: HomeTextStyles.labelMd.copyWith(
-                  color: HomeColors.inverseOnSurface,
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: HomeColors.inverseSurface,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(9999),
-          ),
-          margin: const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+    await ReportShareHelper.showShareSheet(context, _report);
   }
 
   void _handleBookmark(bool isBookmarked) {
