@@ -36,5 +36,5 @@ abstract final class AppConfig {
   }
 
   /// Timeout maksimal untuk setiap request API (detik).
-  static const Duration requestTimeout = Duration(seconds: 15);
+  static const Duration requestTimeout = Duration(seconds: 60);
 }
