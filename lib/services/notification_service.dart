@@ -194,18 +194,34 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
+  NotificationDetails _draftNotificationDetails(String body) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        _draftChannel.id,
+        _draftChannel.name,
+        channelDescription: _draftChannel.description,
+        importance: Importance.high,
+        priority: Priority.high,
+        icon: '@drawable/ic_stat_kilas',
+        color: const Color(0xFF0048D4),
+        styleInformation: BigTextStyleInformation(body),
+      ),
+    );
+  }
+
   /// Menjadwalkan notifikasi lokal pengingat draft yang belum terunggah (FR-C6).
-  Future<void> scheduleDraftReminder({
+  Future<bool> scheduleDraftReminder({
     required int id,
     required String title,
     required String body,
     required Duration delay,
     Map<String, dynamic>? data,
+    bool repeatDaily = true,
   }) async {
-    if (!_supportsFcm || !_localNotificationsReady) return;
+    if (!_supportsFcm || !_localNotificationsReady) return false;
     try {
       _ensureTimezoneInitialized();
-      if (!_timezoneReady) return;
+      if (!_timezoneReady) return false;
 
       final scheduledDate = tz.TZDateTime.now(tz.local).add(delay);
       await _localNotifications.zonedSchedule(
@@ -213,25 +229,48 @@ class NotificationService with WidgetsBindingObserver {
         title: title,
         body: body,
         scheduledDate: scheduledDate,
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            _draftChannel.id,
-            _draftChannel.name,
-            channelDescription: _draftChannel.description,
-            importance: Importance.high,
-            priority: Priority.high,
-            icon: '@drawable/ic_stat_kilas',
-            color: const Color(0xFF0048D4),
-            styleInformation: BigTextStyleInformation(body),
-          ),
-        ),
+        notificationDetails: _draftNotificationDetails(body),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.time,
+        matchDateTimeComponents: repeatDaily ? DateTimeComponents.time : null,
         payload: jsonEncode(data ?? const {'type': _draftReminderType}),
       );
+      return true;
     } catch (error) {
       debugPrint('Gagal menjadwalkan pengingat draft: $error');
+      return false;
     }
+  }
+
+  /// Menampilkan atau menjadwalkan notifikasi uji untuk pengingat draft lokal (FR-C6).
+  Future<bool> triggerDraftReminderTest({
+    required int id,
+    required String title,
+    required String body,
+    Duration delay = Duration.zero,
+  }) async {
+    if (!_supportsFcm || !_localNotificationsReady) return false;
+    if (delay <= Duration.zero) {
+      try {
+        await _localNotifications.show(
+          id: id,
+          title: title,
+          body: body,
+          notificationDetails: _draftNotificationDetails(body),
+          payload: jsonEncode(const {'type': _draftReminderType}),
+        );
+        return true;
+      } catch (error) {
+        debugPrint('Gagal menampilkan uji pengingat draft: $error');
+        return false;
+      }
+    }
+    return scheduleDraftReminder(
+      id: id,
+      title: title,
+      body: body,
+      delay: delay,
+      repeatDaily: false,
+    );
   }
 
   /// Membatalkan notifikasi lokal terjadwal untuk draft (FR-C6).

@@ -676,6 +676,76 @@ void main() {
       expect(find.text('Pengingat Draft Lokal'), findsOneWidget);
       expect(find.text('Menu Testing'), findsOneWidget);
     });
+
+    test('triggerDemoReminder memakai draft aktif atau teks demo dengan jeda pilihan', () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = createTestDb();
+      final repo = DraftRepository.forTesting(
+        dao: DraftDao(database: db),
+        copyMediaFiles: false,
+      );
+      await repo.init();
+      repo.setCurrentUser('user-demo');
+
+      final demoCalls = <Map<String, dynamic>>[];
+      final reminder = DraftReminderService.forTesting(
+        draftRepository: repo,
+        scheduleFn: ({
+          required int id,
+          required String title,
+          required String body,
+          required Duration delay,
+          Map<String, dynamic>? data,
+        }) async {},
+        cancelFn: (_) async {},
+        demoTriggerFn: ({
+          required int id,
+          required String title,
+          required String body,
+          required Duration delay,
+        }) async {
+          demoCalls.add({
+            'id': id,
+            'title': title,
+            'body': body,
+            'delay': delay,
+          });
+          return true;
+        },
+      );
+      addTearDown(() async {
+        reminder.disposeService();
+        await db.close();
+      });
+
+      // Saat belum ada draft: pakai teks contoh demo
+      final okEmpty = await reminder.triggerDemoReminder(
+        delay: const Duration(seconds: 5),
+      );
+      expect(okEmpty, isTrue);
+      expect(demoCalls.last['id'], DraftReminderService.demoNotificationId);
+      expect(demoCalls.last['body'], contains('Contoh Laporan Demo'));
+      expect(demoCalls.last['delay'], const Duration(seconds: 5));
+
+      // Saat ada draft asli: pakai judul draft asli
+      await repo.saveDraft(
+        DraftModel(
+          id: 'demo-1',
+          userId: 'user-demo',
+          title: 'Keran Bocor',
+          description: 'Toilet lantai 1',
+          selectedCategory: 'Kondisi Kampus',
+          mediaPaths: const [],
+          status: DraftStatus.menunggu,
+          createdAt: DateTime(2026, 12, 13, 9, 0),
+          updatedAt: DateTime(2026, 12, 13, 9, 0),
+        ),
+      );
+      final okWithDraft = await reminder.triggerDemoReminder();
+      expect(okWithDraft, isTrue);
+      expect(demoCalls.last['body'], contains('Keran Bocor'));
+      expect(demoCalls.last['delay'], Duration.zero);
+    });
   });
 }
 

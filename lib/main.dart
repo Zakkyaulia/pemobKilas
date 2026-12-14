@@ -80,7 +80,6 @@ class KilasApp extends StatelessWidget {
           ),
           onGenerateRoute: AppRoutes.onGenerateRoute,
           onUnknownRoute: AppRoutes.onUnknownRoute,
-          home: const SplashScreen(),
           // Selalu mulai dari splash walaupun dibuka lewat tautan laporan;
           // DeepLinkService membuka laporannya setelah MainScreen siap.
           onGenerateInitialRoutes: (_) => [

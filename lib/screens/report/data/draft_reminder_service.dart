@@ -17,6 +17,13 @@ typedef DraftReminderScheduleFn = Future<void> Function({
 
 typedef DraftReminderCancelFn = Future<void> Function(int id);
 
+typedef DraftReminderDemoFn = Future<bool> Function({
+  required int id,
+  required String title,
+  required String body,
+  required Duration delay,
+});
+
 /// Layanan pengingat lokal terjadwal untuk draft yang belum terunggah (FR-C6).
 ///
 /// - Memantau perubahan daftar draft di [DraftRepository]
@@ -30,10 +37,12 @@ class DraftReminderService extends ChangeNotifier {
     DraftRepository? draftRepository,
     DraftReminderScheduleFn? scheduleFn,
     DraftReminderCancelFn? cancelFn,
+    DraftReminderDemoFn? demoTriggerFn,
     Duration? reminderDelay,
   }) : _draftRepo = draftRepository ?? DraftRepository.instance,
        _scheduleFn = scheduleFn ?? _defaultSchedule,
        _cancelFn = cancelFn ?? _defaultCancel,
+       _demoTriggerFn = demoTriggerFn ?? _defaultDemoTrigger,
        _reminderDelay = reminderDelay ?? defaultDelay;
 
   @visibleForTesting
@@ -41,23 +50,27 @@ class DraftReminderService extends ChangeNotifier {
     required DraftRepository draftRepository,
     required DraftReminderScheduleFn scheduleFn,
     required DraftReminderCancelFn cancelFn,
+    DraftReminderDemoFn? demoTriggerFn,
     Duration reminderDelay = const Duration(hours: 2),
   }) => DraftReminderService._(
     draftRepository: draftRepository,
     scheduleFn: scheduleFn,
     cancelFn: cancelFn,
+    demoTriggerFn: demoTriggerFn,
     reminderDelay: reminderDelay,
   );
 
   static final DraftReminderService instance = DraftReminderService._();
 
   static const int notificationId = 6001;
+  static const int demoNotificationId = 6002;
   static const Duration defaultDelay = Duration(hours: 2);
   static const String _prefKey = 'kilas_draft_reminder_enabled_v1';
 
   final DraftRepository _draftRepo;
   final DraftReminderScheduleFn _scheduleFn;
   final DraftReminderCancelFn _cancelFn;
+  final DraftReminderDemoFn _demoTriggerFn;
   final Duration _reminderDelay;
 
   static const String _cancelledSignature = '__CANCELLED__';
@@ -87,6 +100,20 @@ class DraftReminderService extends ChangeNotifier {
 
   static Future<void> _defaultCancel(int id) {
     return notificationService.cancelDraftReminder(id);
+  }
+
+  static Future<bool> _defaultDemoTrigger({
+    required int id,
+    required String title,
+    required String body,
+    required Duration delay,
+  }) {
+    return notificationService.triggerDraftReminderTest(
+      id: id,
+      title: title,
+      body: body,
+      delay: delay,
+    );
   }
 
   Future<void> init() async {
@@ -149,6 +176,23 @@ class DraftReminderService extends ChangeNotifier {
         '$count|${latest.id}|${latest.updatedAt.millisecondsSinceEpoch}|${_reminderDelay.inSeconds}';
     if (_lastScheduledSignature == signature) return;
 
+    final copy = _buildReminderCopy(pendingDrafts);
+
+    _lastScheduledSignature = signature;
+    await _scheduleFn(
+      id: notificationId,
+      title: copy.title,
+      body: copy.body,
+      delay: _reminderDelay,
+      data: const {'type': 'draft_reminder'},
+    );
+  }
+
+  ({String title, String body}) _buildReminderCopy(
+    List<DraftModel> pendingDrafts,
+  ) {
+    final count = pendingDrafts.length;
+    final latest = pendingDrafts.first;
     final title = count == 1
         ? '1 draft laporan belum terkirim'
         : '$count draft laporan belum terkirim';
@@ -158,13 +202,33 @@ class DraftReminderService extends ChangeNotifier {
         ? 'Draft "$latestTitle" masih tersimpan lokal. Ketuk untuk meninjau dan mengunggahnya.'
         : 'Ada $count draft laporan tersimpan di perangkat Anda. Ketuk untuk membuka Draft Laporan.';
 
-    _lastScheduledSignature = signature;
-    await _scheduleFn(
-      id: notificationId,
-      title: title,
-      body: body,
-      delay: _reminderDelay,
-      data: const {'type': 'draft_reminder'},
+    return (title: title, body: body);
+  }
+
+  /// Memicu notifikasi lokal pengingat draft untuk keperluan demo di Menu Testing.
+  Future<bool> triggerDemoReminder({Duration delay = Duration.zero}) async {
+    await _draftRepo.init();
+    final pendingDrafts = _draftRepo.drafts
+        .where(
+          (d) =>
+              d.status == DraftStatus.menunggu ||
+              d.status == DraftStatus.gagal,
+        )
+        .toList(growable: false);
+
+    final copy = pendingDrafts.isNotEmpty
+        ? _buildReminderCopy(pendingDrafts)
+        : (
+            title: '1 draft laporan belum terkirim',
+            body:
+                'Draft "Contoh Laporan Demo" masih tersimpan lokal. Ketuk untuk meninjau dan mengunggahnya.',
+          );
+
+    return _demoTriggerFn(
+      id: demoNotificationId,
+      title: copy.title,
+      body: copy.body,
+      delay: delay,
     );
   }
 

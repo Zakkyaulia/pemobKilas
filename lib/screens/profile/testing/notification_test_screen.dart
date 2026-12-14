@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../main.dart';
 import '../../../services/testing_api_service.dart';
+import '../../report/data/draft_reminder_service.dart';
 import '../../../theme/app_palette.dart';
 import '../../../theme/app_spacing.dart';
 import '../../../theme/home_colors.dart';
@@ -28,6 +29,7 @@ class NotificationTestScreen extends StatefulWidget {
 
 class _NotificationTestScreenState extends State<NotificationTestScreen> {
   static const List<int> _delayOptions = [0, 5, 10, 30];
+  static const String _draftLocal = 'draft_local';
 
   NotificationTestStatus? _status;
   String? _loadError;
@@ -118,6 +120,37 @@ class _NotificationTestScreenState extends State<NotificationTestScreen> {
             behavior: SnackBarBehavior.floating,
             backgroundColor: const Color(0xFFDC2626),
             content: Text(e.message),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _sendingType = null);
+    }
+  }
+
+  Future<void> _sendLocalDraftReminder() async {
+    if (_sendingType != null) return;
+    setState(() => _sendingType = _draftLocal);
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      final triggered = await DraftReminderService.instance.triggerDemoReminder(
+        delay: Duration(seconds: _delaySeconds),
+      );
+      if (!mounted) return;
+
+      final message = !triggered
+          ? 'Pengingat draft lokal hanya tersedia di perangkat Android (tidak aktif di Web).'
+          : _delaySeconds > 0
+              ? 'Pengingat draft lokal dijadwalkan muncul dalam $_delaySeconds detik. Tutup aplikasi atau tekan Home sekarang.'
+              : 'Notifikasi pengingat draft lokal ditampilkan.';
+
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            duration: Duration(seconds: _delaySeconds > 0 ? 4 : 3),
+            content: Text(message),
           ),
         );
     } finally {
@@ -236,6 +269,21 @@ class _NotificationTestScreenState extends State<NotificationTestScreen> {
               'Normalnya dikirim saat laporanmu mencapai 25, 50, 100, lalu '
               'kelipatan 100 upvote. Ditekan → detail laporan.',
           child: _buildMilestoneForm(context, status),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        _SectionCard(
+          icon: Icons.notifications_active_outlined,
+          iconColor: const Color(0xFF10B981),
+          title: 'Pengingat draft lokal',
+          description:
+              'Notifikasi lokal terjadwal untuk draft yang belum terunggah '
+              '(FR-C6). Normalnya muncul 2 jam setelah draft disimpan. '
+              'Ditekan → halaman Draft Laporan.',
+          child: _SendButton(
+            label: 'Kirim pengingat draft lokal',
+            loading: _sendingType == _draftLocal,
+            onPressed: _sendingType == null ? _sendLocalDraftReminder : null,
+          ),
         ),
       ],
     );
