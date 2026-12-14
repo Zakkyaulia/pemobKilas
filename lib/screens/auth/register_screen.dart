@@ -22,14 +22,13 @@ class RegisterScreen extends StatelessWidget {
   const RegisterScreen({super.key});
 
   void _handleRegister(BuildContext context, AuthResult result) async {
-    // Simpan sesi — register langsung auto-login (backend kembalikan token)
+
     await AuthSessionService.saveSession(
       identifier: result.user.email,
       token: result.token,
       userData: result.user.toJson(),
     );
 
-    // Sinkronkan profil aktif pengguna di UserProfileRepository
     UserProfileRepository.instance.setProfile(
       UserProfileModel(
         userId: result.user.userId,
@@ -44,7 +43,6 @@ class RegisterScreen extends StatelessWidget {
       ),
     );
 
-    // Sinkronkan token FCM perangkat dan notifikasi segera setelah registrasi.
     unawaited(notificationService.refreshNow(showNewBanner: false));
 
     if (!context.mounted) return;
@@ -65,7 +63,6 @@ class RegisterScreen extends StatelessWidget {
       ),
     );
 
-    // Langsung masuk ke MainScreen (auto-login setelah register)
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (context) => const MainScreen()),
     );

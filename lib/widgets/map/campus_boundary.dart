@@ -1,12 +1,5 @@
 import 'package:latlong2/latlong.dart';
 
-/// Batas wilayah pemantauan kampus Universitas Andalas (Limau Manis).
-///
-/// Poligon ini telah disederhanakan dan dihaluskan secara geometris
-/// (Douglas-Peucker simplification + Chaikin curve smoothing + safety buffer)
-/// agar membentuk garis batas kawasan kampus yang rapi, mulus, dan toleran
-/// terhadap GPS drift di gedung tepi kampus.
-/// Ring tertutup implisit (titik terakhir tersambung kembali ke titik pertama).
 class CampusBoundary {
   CampusBoundary._();
 
@@ -105,7 +98,6 @@ class CampusBoundary {
     LatLng(-0.912350, 100.466273),
   ];
 
-  /// True jika [point] berada di dalam batas kampus (ray casting even-odd).
   static bool contains(LatLng point) {
     final x = point.longitude, y = point.latitude;
     var inside = false;

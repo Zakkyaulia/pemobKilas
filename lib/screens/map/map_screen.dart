@@ -8,16 +8,10 @@ import '../../theme/home_shadows.dart';
 import '../../theme/home_text_styles.dart';
 import '../../widgets/map/map_view.dart';
 
-/// Header bar height matching HomeScreen (64px).
 const double _kBarHeight = 64;
 
-/// Backdrop blur sigma matching Tailwind `backdrop-blur-xl` (24px).
 const double _kBlurSigma = 24;
 
-/// Halaman peta sebaran hotspot laporan kampus UNAND.
-///
-/// Menggunakan kerangka Stack dan fixed frosted-glass header bar
-/// yang konsisten dengan [HomeScreen] dan [ProfileScreen].
 class MapScreen extends StatelessWidget {
   const MapScreen({super.key});
 
@@ -29,12 +23,11 @@ class MapScreen extends StatelessWidget {
       backgroundColor: AppPalette.canvas(context),
       body: Stack(
         children: [
-          // ── Komponen peta responsif ──────────────────────────────
+
           Positioned.fill(
             child: MapView(topInset: topPadding + _kBarHeight),
           ),
 
-          // ── Fixed frosted-glass header bar ───────────────────────
           Positioned(
             top: 0,
             left: 0,
@@ -107,4 +100,3 @@ class MapScreen extends StatelessWidget {
     );
   }
 }
-

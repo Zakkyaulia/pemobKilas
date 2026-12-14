@@ -12,7 +12,6 @@ import '../screens/home/models/report_model.dart';
 import '../widgets/map/report_geo_data.dart';
 import 'auth_session_service.dart';
 
-/// Exception yang dilempar saat request API laporan gagal.
 class ReportException implements Exception {
   final String message;
   final bool isNetworkError;
@@ -22,25 +21,20 @@ class ReportException implements Exception {
   String toString() => message;
 }
 
-/// Satu halaman hasil `GET /api/reports` (untuk infinite scroll).
 class ReportPage {
   const ReportPage({required this.items, required this.hasMore, this.total});
 
   final List<ReportModel> items;
 
-  /// Jumlah seluruh laporan yang cocok dengan filter (`total` dari server).
   final int? total;
 
-  /// `has_more` dari server: masih ada halaman berikutnya atau tidak.
   final bool hasMore;
 }
 
-/// Service layer HTTP untuk berinteraksi dengan REST API backend KILAS (`/api/reports`).
 abstract final class ReportApiService {
   static final http.Client _client = http.Client();
   static String get _baseUrl => AppConfig.baseUrl;
 
-  /// MIME type & ekstensi media berdasarkan ekstensi path, mimeHint, atau magic bytes.
   static ({MediaType? mediaType, String ext}) _detectMediaInfo(
     String path,
     List<int>? bytes, {
@@ -99,7 +93,6 @@ abstract final class ReportApiService {
     return (mediaType: fromPath ?? MediaType('image', 'jpeg'), ext: ext);
   }
 
-  /// MIME type media berdasarkan ekstensi file (sesuai yang diterima backend).
   static MediaType? _mediaTypeOf(String path) {
     final ext = path.split('.').last.toLowerCase();
     switch (ext) {
@@ -115,7 +108,7 @@ abstract final class ReportApiService {
       case 'mov':
         return MediaType('video', 'quicktime');
       default:
-        return null; // biarkan backend yang menolak dengan pesan jelas
+        return null;
     }
   }
 
@@ -159,9 +152,6 @@ abstract final class ReportApiService {
     };
   }
 
-  // ── 1. Ambil Feed Laporan (GET /api/reports) ────────────────────────────────
-
-  /// Mengambil satu halaman laporan dari backend dengan opsi filter dan sortir.
   static Future<ReportPage> getReports({
     String? category,
     String? q,
@@ -219,7 +209,7 @@ abstract final class ReportApiService {
       final reports = items
           .map((item) => ReportModel.fromMap(item as Map<String, dynamic>))
           .toList();
-      // Jika server tidak mengirim has_more, anggap masih ada bila halaman penuh.
+
       final hasMore = (data is Map && data['has_more'] is bool)
           ? data['has_more'] as bool
           : reports.length >= limit;
@@ -234,9 +224,6 @@ abstract final class ReportApiService {
     }
   }
 
-  // ── 2. Ambil Detail Laporan (GET /api/reports/:id) ─────────────────────────
-
-  /// Seluruh titik peta, independen dari halaman dan filter feed.
   static Future<List<ReportGeoData>> getMapReports() async {
     try {
       final response = await _client
@@ -279,9 +266,6 @@ abstract final class ReportApiService {
     }
   }
 
-  // ── 3. Buat Laporan Baru Multipart (POST /api/reports) ─────────────────────
-
-  /// FR-A1: Mengunggah laporan baru beserta bukti media foto/video.
   static Future<ReportModel> createReport({
     required String title,
     required String description,
@@ -300,7 +284,6 @@ abstract final class ReportApiService {
     }
     request.headers['Accept'] = 'application/json';
 
-    // Tambah field teks
     request.fields['title'] = title;
     request.fields['description'] = description;
     request.fields['category'] = category;
@@ -310,7 +293,6 @@ abstract final class ReportApiService {
       request.fields['location_name'] = locationName;
     }
 
-    // Tambah berkas media (Web menggunakan bytes dari XFile agar tidak memanggil dart:io File)
     for (int i = 0; i < mediaPaths.length; i++) {
       final path = mediaPaths[i];
       if (kIsWeb) {
@@ -338,8 +320,7 @@ abstract final class ReportApiService {
           );
         }
       } else if (File(path).existsSync()) {
-        // Wajib kirim content type: tanpa ini http mengirim application/octet-stream
-        // dan backend menolak file (Format file tidak didukung).
+
         request.files.add(
           await http.MultipartFile.fromPath(
             'media',
@@ -388,10 +369,6 @@ abstract final class ReportApiService {
     }
   }
 
-  // ── 4. Ubah Laporan Sendiri (PUT /api/reports/:id) ─────────────────────────
-
-  /// FR-A2: Mengedit judul, keterangan, dan kategori laporan sendiri
-  /// (maksimal 24 jam). Media tidak dapat diubah, jadi request berupa JSON biasa.
   static Future<ReportModel> updateReport({
     required String reportId,
     String? title,
@@ -423,9 +400,6 @@ abstract final class ReportApiService {
     }
   }
 
-  // ── 5. Hapus Laporan (DELETE /api/reports/:id) ─────────────────────────────
-
-  /// FR-A3: Menghapus laporan sendiri dari server.
   static Future<void> deleteReport(String reportId) async {
     final uri = Uri.parse('$_baseUrl/api/reports/$reportId');
     final headers = await _authHeaders(json: false);
@@ -444,9 +418,6 @@ abstract final class ReportApiService {
     }
   }
 
-  // ── 6. Toggle Upvote (POST /api/reports/:id/upvote) ─────────────────────────
-
-  /// FR-A5 & FR-A8: Memberikan atau menarik upvote laporan.
   static Future<({bool isUpvoted, int upvoteCount})> toggleUpvote(
     String reportId,
   ) async {
@@ -473,9 +444,6 @@ abstract final class ReportApiService {
     }
   }
 
-  // ── 7. Toggle Bookmark (POST /api/reports/:id/bookmark) ───────────────────
-
-  /// FR-A6: Menyimpan atau menghapus laporan dari bookmark.
   static Future<bool> toggleBookmark(String reportId) async {
     final uri = Uri.parse('$_baseUrl/api/reports/$reportId/bookmark');
     final headers = await _authHeaders(json: false);
@@ -497,9 +465,6 @@ abstract final class ReportApiService {
     }
   }
 
-  // ── 8. Ambil Koleksi Bookmark (GET /api/reports/bookmarks) ────────────────
-
-  /// FR-A7: Mengambil koleksi bookmark pengguna untuk grid profil.
   static Future<List<ReportModel>> getBookmarks({
     int page = 1,
     int limit = 30,

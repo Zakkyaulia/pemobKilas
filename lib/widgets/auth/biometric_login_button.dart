@@ -5,28 +5,16 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 
-/// A biometric quick-login button section.
-///
-/// Displays a fingerprint icon with supporting text for quick authentication.
-///
-/// Design note:
-/// [PRD/Figma MISMATCH] Figma shows biometric on the login screen,
-/// but PRD (FR-04) specifies biometric only for securing the profile page.
-/// This widget renders the UI as per Figma but does NOT implement
-/// actual biometric authentication for login. The biometric flow should
-/// be implemented in the profile module per PRD requirements.
 class BiometricLoginButton extends StatelessWidget {
   const BiometricLoginButton({super.key, this.onTap});
 
-  /// Called when the user taps the biometric area.
-  /// Currently a no-op placeholder per PRD scope.
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // ── Divider with text ─────────────────────────────────────────
+
         Row(
           children: [
             const Expanded(child: Divider()),
@@ -39,7 +27,6 @@ class BiometricLoginButton extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xl),
 
-        // ── Biometric button ──────────────────────────────────────────
         GestureDetector(
           onTap: onTap,
           child: Column(

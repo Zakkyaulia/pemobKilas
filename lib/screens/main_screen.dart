@@ -9,12 +9,9 @@ import 'profile/profile_screen.dart';
 import 'report/create_report_screen.dart';
 import 'report/data/draft_sync_service.dart';
 
-/// Wrapper utama (Shell) yang menangani Bottom Navigation dan menjaga state
-/// halaman menggunakan PageView agar bisa diswipe horizontal.
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
-  /// Beralih ke tab bottom nav tertentu (0: Beranda, 1: Peta, 3: Notifikasi, 4: Profil).
   static void switchToTab(BuildContext context, int navIndex) {
     final state = context.findAncestorStateOfType<_MainScreenState>();
     state?._onTabTapped(navIndex);
@@ -25,14 +22,12 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
-  /// Bottom nav index (0-4, termasuk slot FAB di index 2).
+
   int _currentIndex = 0;
 
   late final PageController _pageController;
   bool _registeredForLinks = false;
 
-  /// Halaman aktual yang bisa di-swipe (tanpa slot FAB).
-  /// Index mapping: nav 0→page 0, nav 1→page 1, nav 3→page 2, nav 4→page 3.
   final List<Widget> _pages = const [
     HomeScreen(),
     MapScreen(),
@@ -62,23 +57,20 @@ class _MainScreenState extends State<MainScreen> {
     super.dispose();
   }
 
-  /// Konversi index bottom nav (0-4) ke index PageView (0-3).
-  /// Index 2 (FAB) tidak punya page, jadi di-skip.
   int _navToPage(int navIndex) {
     if (navIndex <= 1) return navIndex;
-    if (navIndex >= 3) return navIndex - 1; // 3→2, 4→3
-    return 0; // fallback untuk FAB
+    if (navIndex >= 3) return navIndex - 1;
+    return 0;
   }
 
-  /// Konversi index PageView (0-3) ke index bottom nav (0-4).
   int _pageToNav(int pageIndex) {
     if (pageIndex <= 1) return pageIndex;
-    return pageIndex + 1; // 2→3, 3→4
+    return pageIndex + 1;
   }
 
   void _onTabTapped(int index) {
     if (index == 2) {
-      // FAB Tap -> Buka halaman Buat Laporan baru
+
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (context) => const CreateReportScreen(),
@@ -97,7 +89,7 @@ class _MainScreenState extends State<MainScreen> {
         curve: Curves.easeInOut,
       );
     } else {
-      // Lompat langsung untuk jarak > 1 agar tidak merender halaman berat di tengah.
+
       _pageController.jumpToPage(pageIndex);
     }
   }
@@ -133,5 +125,3 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 }
-
-

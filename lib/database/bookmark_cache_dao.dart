@@ -8,11 +8,6 @@ import '../screens/home/models/report_model.dart';
 import '../services/auth_session_service.dart';
 import 'app_database.dart';
 
-/// Akses tabel SQLite `bookmark_cache`: salinan koleksi Bookmark milik akun
-/// aktif agar tetap tampil di grid Profil saat perangkat offline (FR-A6, FR-A7).
-///
-/// Dipisah per `user_id` dan bersifat pelengkap: kegagalan SQLite hanya dicatat
-/// pada debug mode tanpa mengganggu alur aplikasi.
 class BookmarkCacheDao {
   BookmarkCacheDao({AppDatabase? database, Future<String> Function()? userId})
     : _database = database ?? AppDatabase.instance,
@@ -21,7 +16,6 @@ class BookmarkCacheDao {
   final AppDatabase _database;
   final Future<String> Function() _userId;
 
-  /// Memuat seluruh koleksi bookmark tersimpan milik akun aktif (terbaru di atas).
   Future<List<ReportModel>> load() async {
     try {
       final userId = await _userId();
@@ -52,7 +46,6 @@ class BookmarkCacheDao {
     }
   }
 
-  /// Mengganti seluruh cache bookmark akun aktif dengan daftar terbaru dari server.
   Future<void> replace(List<ReportModel> bookmarks, DateTime savedAt) async {
     try {
       final userId = await _userId();
@@ -87,7 +80,6 @@ class BookmarkCacheDao {
     }
   }
 
-  /// Menyimpan atau memperbarui satu laporan ke cache bookmark akun aktif.
   Future<void> upsert(ReportModel report, {DateTime? savedAt}) async {
     try {
       final userId = await _userId();
@@ -115,7 +107,6 @@ class BookmarkCacheDao {
     }
   }
 
-  /// Menghapus satu laporan dari cache bookmark akun aktif.
   Future<void> remove(String reportId) async {
     try {
       final userId = await _userId();
@@ -137,7 +128,6 @@ class BookmarkCacheDao {
     }
   }
 
-  /// Menghapus seluruh cache bookmark milik akun aktif.
   Future<void> clear() async {
     try {
       final userId = await _userId();

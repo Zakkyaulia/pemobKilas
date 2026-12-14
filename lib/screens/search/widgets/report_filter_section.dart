@@ -8,7 +8,6 @@ import '../../../theme/home_colors.dart';
 import '../models/search_filter_models.dart';
 import '../view_models/report_filter_view_model.dart';
 
-/// Pilihan filter laporan: kategori, urutan, dan rentang waktu (FR-B3).
 class ReportFilterSection extends StatelessWidget {
   const ReportFilterSection({super.key, required this.viewModel});
 
@@ -41,7 +40,7 @@ class _CategorySection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Title row
+
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -65,7 +64,6 @@ class _CategorySection extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // Kondisi Kampus card
           _CategoryCard(
             isSelected: viewModel.isSelected(ReportCategory.kondisiKampus),
             iconBgColor: HomeColors.conditionBg,
@@ -84,7 +82,6 @@ class _CategorySection extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // Informasi Penting card
           _CategoryCard(
             isSelected: viewModel.isSelected(ReportCategory.informasiPenting),
             iconBgColor: HomeColors.bgBlue100,
@@ -154,7 +151,7 @@ class _CategoryCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Icon circle
+
             Container(
               width: 40,
               height: 40,
@@ -165,7 +162,7 @@ class _CategoryCard extends StatelessWidget {
               child: Center(child: iconWidget),
             ),
             const SizedBox(width: 12),
-            // Texts
+
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,7 +178,7 @@ class _CategoryCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      // Badge count
+
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -216,7 +213,7 @@ class _CategoryCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            // Checkbox
+
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               width: 24,
@@ -277,7 +274,7 @@ class _SortSection extends StatelessWidget {
             ),
             child: Row(
               children: [
-                // Terbaru
+
                 Expanded(
                   child: _SortChip(
                     icon: Icons.access_time,
@@ -286,7 +283,7 @@ class _SortSection extends StatelessWidget {
                     onTap: () => viewModel.selectSort(SortMode.terbaru),
                   ),
                 ),
-                // Upvote terbanyak
+
                 Expanded(
                   child: _SortChip(
                     icon: Icons.arrow_upward,

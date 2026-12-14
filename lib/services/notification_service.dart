@@ -15,29 +15,19 @@ import '../screens/notification/data/notification_repository.dart';
 import '../screens/notification/models/notification_model.dart';
 import 'auth_session_service.dart';
 
-/// Handler untuk pesan FCM yang tiba saat aplikasi berada di background
-/// atau sudah ditutup.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint('Pesan background diterima: ${message.messageId}');
   debugPrint('Data: ${message.data}');
 }
 
-/// Layanan notifikasi hybrid: FCM (pada Android) + REST API polling berkala.
-///
-/// Mengatur izin notifikasi, registrasi perangkat (FID/FCM), penanganan pesan FCM
-/// pada foreground/background/terminated, serta sinkronisasi daftar notifikasi
-/// dengan backend `/api/notifications`.
 class NotificationService with WidgetsBindingObserver {
   NotificationService(this.navigatorKey);
 
   final GlobalKey<NavigatorState> navigatorKey;
 
-  /// Firebase Installation ID perangkat ini (dipakai untuk uji notifikasi
-  /// dari Firebase Console atau registrasi perangkat ke backend).
   final ValueNotifier<String?> installationId = ValueNotifier<String?>(null);
 
-  /// Status izin notifikasi yang diberikan pengguna.
   final ValueNotifier<AuthorizationStatus?> authorizationStatus =
       ValueNotifier<AuthorizationStatus?>(null);
 
@@ -45,19 +35,12 @@ class NotificationService with WidgetsBindingObserver {
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
   StreamSubscription<RemoteMessage>? _openedAppSubscription;
 
-  /// Data notifikasi yang membuka aplikasi dari keadaan tertutup; diproses
-  /// setelah SplashScreen selesai (lihat [consumePendingMessage]).
   Map<String, dynamic>? _pendingTapData;
 
-  /// Notifikasi sistem lokal, dipakai untuk menampilkan pesan FCM sebagai
-  /// pop-up (heads-up) saat aplikasi sedang terbuka.
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
   bool _localNotificationsReady = false;
 
-  /// Channel berprioritas tinggi agar notifikasi tampil sebagai pop-up.
-  /// ID ini sama dengan `default_notification_channel_id` di AndroidManifest
-  /// dan `channelId` yang dikirim backend.
   static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
     'kilas_notifikasi',
     'Notifikasi KILAS',
@@ -65,7 +48,6 @@ class NotificationService with WidgetsBindingObserver {
     importance: Importance.high,
   );
 
-  /// Channel khusus notifikasi lokal terjadwal untuk draft yang belum terunggah (FR-C6).
   static const AndroidNotificationChannel _draftChannel =
       AndroidNotificationChannel(
         'kilas_draft_reminder',
@@ -116,7 +98,6 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
-  /// Menyiapkan notifikasi lokal dan channel berprioritas tinggi.
   Future<void> _initLocalNotifications() async {
     try {
       _ensureTimezoneInitialized();
@@ -135,7 +116,6 @@ class NotificationService with WidgetsBindingObserver {
       await androidPlugin?.createNotificationChannel(_channel);
       await androidPlugin?.createNotificationChannel(_draftChannel);
 
-      // Aplikasi dibuka dari notifikasi lokal saat aplikasi sudah tertutup.
       final launchDetails = await _localNotifications
           .getNotificationAppLaunchDetails();
       if (launchDetails?.didNotificationLaunchApp ?? false) {
@@ -161,8 +141,6 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
-  /// Menampilkan pesan FCM sebagai notifikasi sistem (pop-up di atas layar).
-  /// Mengembalikan false jika notifikasi lokal tidak tersedia.
   Future<bool> _showSystemNotification(RemoteMessage message) async {
     final notification = message.notification;
     if (!_localNotificationsReady || notification == null) return false;
@@ -209,7 +187,6 @@ class NotificationService with WidgetsBindingObserver {
     );
   }
 
-  /// Menjadwalkan notifikasi lokal pengingat draft yang belum terunggah (FR-C6).
   Future<bool> scheduleDraftReminder({
     required int id,
     required String title,
@@ -241,7 +218,6 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
-  /// Menampilkan atau menjadwalkan notifikasi uji untuk pengingat draft lokal (FR-C6).
   Future<bool> triggerDraftReminderTest({
     required int id,
     required String title,
@@ -273,7 +249,6 @@ class NotificationService with WidgetsBindingObserver {
     );
   }
 
-  /// Membatalkan notifikasi lokal terjadwal untuk draft (FR-C6).
   Future<void> cancelDraftReminder(int id) async {
     if (!_supportsFcm || !_localNotificationsReady) return;
     try {
@@ -346,7 +321,7 @@ class NotificationService with WidgetsBindingObserver {
           )
           .timeout(AppConfig.requestTimeout);
     } catch (_) {
-      // Abaikan jika offline; akan tersinkron saat login/sesi berikutnya
+
     }
   }
 
@@ -357,8 +332,7 @@ class NotificationService with WidgetsBindingObserver {
       debugPrint('Pesan foreground: ${message.messageId}');
       debugPrint('Data pesan: ${message.data}');
       _recordIncomingNotification(message);
-      // Tampilkan sebagai pop-up notifikasi sistem seperti aplikasi pada
-      // umumnya; SnackBar hanya cadangan bila notifikasi lokal tidak tersedia.
+
       unawaited(
         _showSystemNotification(message).then((shown) {
           if (!shown) _showFcmInAppBanner(message);
@@ -387,7 +361,6 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
-  /// Menjalankan navigasi tertunda setelah SplashScreen selesai.
   void consumePendingMessage() {
     final pending = _pendingTapData;
     if (pending == null) return;
@@ -454,12 +427,9 @@ class NotificationService with WidgetsBindingObserver {
 
   void _handleMessageTap(RemoteMessage message) => _handleTapData(message.data);
 
-  /// Membaca payload data notifikasi (FCM maupun notifikasi lokal) lalu
-  /// berpindah ke layar yang sesuai.
   void _handleTapData(Map<String, dynamic> data) {
     if (data.isEmpty) return;
 
-    // Aplikasi masih di SplashScreen: tunda sampai MainScreen siap.
     if (navigatorKey.currentState == null) {
       _pendingTapData = data;
       return;
@@ -467,13 +437,11 @@ class NotificationService with WidgetsBindingObserver {
 
     final String? type = data['type']?.toString();
 
-    // FR-B7: pengingat harian "Belum melapor hari ini" membuka layar buat laporan.
     if (type == _dailyReminderType) {
       unawaited(_openCreateReport());
       return;
     }
 
-    // FR-C6: pengingat lokal draft terjadwal membuka halaman Draft Laporan.
     if (type == _draftReminderType) {
       unawaited(_openRouteIfSignedIn(AppRoutes.drafts));
       return;
@@ -501,8 +469,6 @@ class NotificationService with WidgetsBindingObserver {
 
   Future<void> _openCreateReport() => _openRouteIfSignedIn(AppRoutes.createReport);
 
-  /// Membuka rute tujuan notifikasi jika pengguna masih login dan rute tersebut
-  /// belum berada di paling atas stack navigasi.
   Future<void> _openRouteIfSignedIn(String routeName) async {
     final token = await AuthSessionService.getToken();
     if (token == null || token.isEmpty) return;
@@ -513,7 +479,7 @@ class NotificationService with WidgetsBindingObserver {
     var alreadyOpen = false;
     navigator.popUntil((route) {
       alreadyOpen = route.settings.name == routeName;
-      return true; // hanya memeriksa rute teratas, tidak menutup apa pun
+      return true;
     });
     if (alreadyOpen) return;
 
@@ -534,7 +500,6 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
-  /// Memuat notifikasi terbaru dari REST API bila pengguna sudah login.
   Future<void> refreshNow({bool showNewBanner = false}) async {
     final token = await AuthSessionService.getToken();
     if (token == null || token.isEmpty) {

@@ -8,11 +8,9 @@ import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import 'auth_text_field.dart';
 
-/// Form registrasi akun civitas UNAND: Nama, Username, Email, dan Password.
 class RegisterForm extends StatefulWidget {
   const RegisterForm({super.key, this.onSubmit});
 
-  /// Called when registrasi berhasil. Menerima [AuthResult] dari backend.
   final void Function(AuthResult result)? onSubmit;
 
   @override
@@ -27,7 +25,7 @@ class _RegisterFormState extends State<RegisterForm> {
   final _passwordController = TextEditingController();
 
   bool _isLoading = false;
-  String? _errorMessage; // pesan error inline dari API
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -39,7 +37,7 @@ class _RegisterFormState extends State<RegisterForm> {
   }
 
   Future<void> _handleSubmit() async {
-    // Reset error sebelumnya
+
     if (_errorMessage != null) setState(() => _errorMessage = null);
     if (!_formKey.currentState!.validate()) return;
 
@@ -83,7 +81,6 @@ class _RegisterFormState extends State<RegisterForm> {
     return null;
   }
 
-  /// Sama dengan aturan backend: 3–30 karakter, huruf/angka/titik/garis bawah.
   String? _validateUsername(String? value) {
     final v = (value ?? '').trim().replaceFirst('@', '');
     if (v.isEmpty) return 'Username tidak boleh kosong';
@@ -159,7 +156,6 @@ class _RegisterFormState extends State<RegisterForm> {
             ),
             const SizedBox(height: AppSpacing.xxl),
 
-            // ── Error Message dari API ──────────────────────────────────
             if (_errorMessage != null) ...[
               Container(
                 padding: const EdgeInsets.symmetric(

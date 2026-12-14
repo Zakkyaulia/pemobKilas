@@ -19,17 +19,9 @@ import 'widgets/user_search_section.dart';
 
 export 'models/search_filter_models.dart';
 
-/// Halaman Cari & Filter: memfilter laporan Timeline (FR-B3) dan mencari akun
-/// mahasiswa (FR-B4).
-///
-/// Layar ini hanya mengatur tampilan, pesan, dan navigasi. Logikanya ada di
-/// [ReportFilterViewModel] dan [UserSearchViewModel]. Saat ditutup, filter
-/// terakhir yang diterapkan dikembalikan ke layar pemanggil sebagai
-/// [SearchFilterResult], atau null jika tidak ada yang diterapkan.
 class SearchFilterScreen extends StatefulWidget {
   const SearchFilterScreen({super.key, this.initialFilter});
 
-  /// Filter terakhir yang diterapkan; null = nilai bawaan.
   final SearchFilterResult? initialFilter;
 
   @override
@@ -68,9 +60,6 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
     super.dispose();
   }
 
-  // ── Aksi pengguna ───────────────────────────────────────────────────────
-
-  /// Kata kunci berawalan "@" otomatis berpindah ke pencarian akun.
   void _onQueryChanged() {
     final text = _searchController.text.trim();
     if (text.startsWith('@') && text.length > 1 && !_isUserScope) {
@@ -88,7 +77,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
 
   void _searchFromHistory(SearchHistoryEntry entry) {
     FocusScope.of(context).unfocus();
-    // Pencarian akun berjalan otomatis lewat [_onQueryChanged].
+
     _searchController.value = TextEditingValue(
       text: entry.keyword,
       selection: TextSelection.collapsed(offset: entry.keyword.length),
@@ -143,7 +132,6 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
     }
   }
 
-  /// Menggulir ke Pratinjau hasil agar langsung terlihat.
   void _scrollToPreview() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final preview = _previewKey.currentContext;
@@ -202,8 +190,6 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
         ),
       );
   }
-
-  // ── Tampilan ────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -272,7 +258,6 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
     );
   }
 
-  /// Riwayat hanya tampil selama kolom pencarian masih kosong.
   Widget _buildHistory({
     required List<SearchHistoryEntry> entries,
     required ValueChanged<SearchHistoryEntry> onRemoved,
@@ -306,7 +291,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: Row(
                 children: [
-                  // Back button
+
                   GestureDetector(
                     onTap: _handleBack,
                     child: Icon(
@@ -316,7 +301,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  // Title
+
                   Text(
                     'Cari & Filter',
                     style: GoogleFonts.plusJakartaSans(
@@ -326,7 +311,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                     ),
                   ),
                   const Spacer(),
-                  // Reset button
+
                   GestureDetector(
                     onTap: _reset,
                     child: Row(
@@ -353,7 +338,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
               ),
             ),
           ),
-          // Separator line
+
           Container(height: 1, color: AppPalette.divider(context)),
         ],
       ),
@@ -377,14 +362,14 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
         child: Row(
           children: [
             const SizedBox(width: 16),
-            // Search icon
+
             Icon(
               Icons.search,
               color: AppPalette.textSecondary(context),
               size: 20,
             ),
             const SizedBox(width: 10),
-            // Text field (transparent to avoid double-box border nesting)
+
             Expanded(
               child: TextField(
                 controller: _searchController,
@@ -421,7 +406,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                 ),
               ),
             ),
-            // Dynamic clear button: only shown when user types text
+
             ValueListenableBuilder<TextEditingValue>(
               valueListenable: _searchController,
               builder: (context, value, _) {
@@ -561,7 +546,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Accent line / divider
+
           Container(height: 1, color: AppPalette.divider(context)),
           Padding(
             padding: EdgeInsets.fromLTRB(

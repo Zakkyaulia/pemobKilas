@@ -4,11 +4,9 @@ import '../theme/app_spacing.dart';
 import '../theme/home_colors.dart';
 import '../theme/home_text_styles.dart';
 
-/// Utility untuk menampilkan floating SnackBar yang konsisten di seluruh aplikasi KILAS.
 class AppSnackbar {
   AppSnackbar._();
 
-  /// Menampilkan SnackBar mengambang dengan icon dan teks terstandarisasi.
   static void show(
     BuildContext context, {
     required String message,
@@ -49,7 +47,6 @@ class AppSnackbar {
       );
   }
 
-  /// Shortcut untuk pesan sukses (centang hijau / putih)
   static void showSuccess(BuildContext context, String message) {
     show(
       context,
@@ -59,7 +56,6 @@ class AppSnackbar {
     );
   }
 
-  /// Shortcut untuk pesan info / salin teks
   static void showInfo(BuildContext context, String message) {
     show(
       context,
@@ -69,7 +65,6 @@ class AppSnackbar {
     );
   }
 
-  /// Shortcut untuk pesan error / peringatan
   static void showError(BuildContext context, String message) {
     show(
       context,

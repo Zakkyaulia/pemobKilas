@@ -5,14 +5,9 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 
-/// A link section for guiding new students.
-///
-/// Displays a tappable text link "Panduan untuk mahasiswa baru"
-/// at the bottom of the login screen per the Figma hierarchy.
 class StudentGuideLink extends StatelessWidget {
   const StudentGuideLink({super.key, this.onTap});
 
-  /// Called when the user taps the guide link.
   final VoidCallback? onTap;
 
   @override

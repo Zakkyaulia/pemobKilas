@@ -2,20 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-/// Database lokal SQLite di HP (`kilas_lokal.db`), terpisah dari MySQL server.
-///
-/// Isinya hanya salinan untuk mode offline dan data milik perangkat:
-/// - `feed_cache`     : halaman pertama Timeline Global (FR-B1)
-/// - `search_history` : riwayat pencarian laporan & pengguna (FR-B3, FR-B4)
-/// - `drafts`         : draf laporan offline per akun (FR-C2, FR-C3, FR-C4)
-/// - `bookmark_cache` : koleksi bookmark offline per akun (FR-A6, FR-A7)
-///
-/// Menambah tabel baru: naikkan [_version], buat tabelnya di [_createTables]
-/// (instalasi baru) dan di `onUpgrade` (aplikasi yang sudah terpasang).
 class AppDatabase {
   AppDatabase._({this._factory, this._path});
 
-  /// Database uji, mis. `databaseFactoryFfi` dengan `inMemoryDatabasePath`.
   @visibleForTesting
   factory AppDatabase.forTesting({
     required DatabaseFactory factory,
@@ -31,8 +20,6 @@ class AppDatabase {
   final String? _path;
   Future<Database>? _opening;
 
-  /// sqflite tidak tersedia di web dan desktop Windows/Linux. Di sana fitur
-  /// yang memakai SQLite dilewati dan aplikasi tetap berjalan.
   bool get isSupported =>
       _factory != null ||
       (!kIsWeb &&
@@ -40,14 +27,13 @@ class AppDatabase {
               defaultTargetPlatform == TargetPlatform.iOS ||
               defaultTargetPlatform == TargetPlatform.macOS));
 
-  /// Database yang siap dipakai, atau null jika platform tidak mendukung.
   Future<Database?> open() async {
     if (!isSupported) return null;
     final opening = _opening ??= _open();
     try {
       return await opening;
     } catch (_) {
-      // Beri kesempatan mencoba lagi pada pemanggilan berikutnya.
+
       _opening = null;
       rethrow;
     }

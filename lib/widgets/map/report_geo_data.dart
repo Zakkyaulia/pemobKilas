@@ -1,6 +1,5 @@
 import 'package:latlong2/latlong.dart';
 
-/// Titik laporan nyata dari GET /api/reports/map.
 class ReportGeoData {
   const ReportGeoData({
     required this.id,

@@ -4,18 +4,12 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 import 'app_radius.dart';
 
-/// App-level ThemeData for the KILAS app.
-///
-/// Configures Material 3 theme using the centralized design tokens.
-/// Sets Plus Jakarta Sans as the default font and applies color scheme
-/// derived from the Figma design.
 abstract final class AppTheme {
   static ThemeData get light {
     return ThemeData(
       useMaterial3: true,
       fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
 
-      // ── Color scheme ──────────────────────────────────────────────────
       colorScheme: const ColorScheme.light(
         primary: AppColors.primaryBlue,
         onPrimary: AppColors.onPrimary,
@@ -29,7 +23,6 @@ abstract final class AppTheme {
 
       scaffoldBackgroundColor: AppColors.backgroundPrimary,
 
-      // ── AppBar ────────────────────────────────────────────────────────
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.backgroundPrimary,
         elevation: 0,
@@ -43,7 +36,6 @@ abstract final class AppTheme {
         ),
       ),
 
-      // ── Elevated Button ───────────────────────────────────────────────
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primaryBlue,
@@ -61,7 +53,6 @@ abstract final class AppTheme {
         ),
       ),
 
-      // ── Input Decoration ──────────────────────────────────────────────
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surface,
@@ -109,7 +100,6 @@ abstract final class AppTheme {
         ),
       ),
 
-      // ── Card ──────────────────────────────────────────────────────────
       cardTheme: CardThemeData(
         color: AppColors.surface,
         elevation: 0,
@@ -120,14 +110,12 @@ abstract final class AppTheme {
         margin: EdgeInsets.zero,
       ),
 
-      // ── Divider ───────────────────────────────────────────────────────
       dividerTheme: const DividerThemeData(
         color: AppColors.border,
         thickness: 1,
         space: 0,
       ),
 
-      // ── SnackBar ──────────────────────────────────────────────────────
       snackBarTheme: SnackBarThemeData(
         backgroundColor: const Color(0xFF0F172A),
         contentTextStyle: GoogleFonts.plusJakartaSans(
@@ -151,7 +139,6 @@ abstract final class AppTheme {
       brightness: Brightness.dark,
       fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
 
-      // ── Color scheme ──────────────────────────────────────────────────
       colorScheme: const ColorScheme.dark(
         primary: AppColors.primaryBlue,
         onPrimary: AppColors.onPrimary,
@@ -165,7 +152,6 @@ abstract final class AppTheme {
 
       scaffoldBackgroundColor: const Color(0xFF081024),
 
-      // ── AppBar ────────────────────────────────────────────────────────
       appBarTheme: const AppBarTheme(
         backgroundColor: Color(0xFF081024),
         elevation: 0,
@@ -179,7 +165,6 @@ abstract final class AppTheme {
         ),
       ),
 
-      // ── Elevated Button ───────────────────────────────────────────────
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primaryBlue,
@@ -197,7 +182,6 @@ abstract final class AppTheme {
         ),
       ),
 
-      // ── Input Decoration ──────────────────────────────────────────────
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: const Color(0xFF0F1A30),
@@ -240,7 +224,6 @@ abstract final class AppTheme {
         ),
       ),
 
-      // ── Card ──────────────────────────────────────────────────────────
       cardTheme: CardThemeData(
         color: const Color(0xFF0F1A30),
         elevation: 0,
@@ -251,14 +234,12 @@ abstract final class AppTheme {
         margin: EdgeInsets.zero,
       ),
 
-      // ── Divider ───────────────────────────────────────────────────────
       dividerTheme: const DividerThemeData(
         color: Color(0xFF1E2D4A),
         thickness: 1,
         space: 0,
       ),
 
-      // ── SnackBar ──────────────────────────────────────────────────────
       snackBarTheme: SnackBarThemeData(
         backgroundColor: const Color(0xFF1E293B),
         contentTextStyle: GoogleFonts.plusJakartaSans(

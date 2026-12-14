@@ -14,10 +14,6 @@ import 'package:pemob_kilas/services/report_api_service.dart' show ReportPage;
 import 'package:pemob_kilas/theme/app_theme.dart';
 import 'package:pemob_kilas/theme/home_colors.dart';
 
-/// End-to-end integration test untuk alur utama aplikasi KILAS (FR-B4 & FR-B5).
-///
-/// Jalankan pada perangkat/emulator Android dengan:
-/// `flutter test integration_test/app_test.dart`
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 

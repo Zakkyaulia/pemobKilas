@@ -7,11 +7,8 @@ import 'bookmark_button.dart';
 import 'share_button.dart';
 import 'upvote_button.dart';
 
-/// Gap between bookmark and share buttons (Tailwind `gap-1` = 4px).
 const double _kActionGap = 4;
 
-/// Footer row for report and info cards containing
-/// upvote pill, bookmark toggle, and share button.
 class ReportCardFooter extends StatelessWidget {
   const ReportCardFooter({
     super.key,
@@ -27,34 +24,24 @@ class ReportCardFooter extends StatelessWidget {
     this.timestampAlignment = CrossAxisAlignment.start,
   });
 
-  /// Initial upvote count displayed in the pill.
   final int upvoteCount;
 
-  /// Whether the upvote starts in active state.
   final bool isUpvoted;
 
-  /// Whether the bookmark starts in active state.
   final bool isBookmarked;
 
-  /// Called when the upvote state changes.
   final void Function(bool isUpvoted, int count)? onUpvoteChanged;
 
-  /// Called when upvote tap is rejected due to cooldown (validation feedback).
   final VoidCallback? onUpvoteCooldown;
 
-  /// Called when the bookmark state changes.
   final void Function(bool isBookmarked)? onBookmarkChanged;
 
-  /// Called when the share button is tapped.
   final VoidCallback? onSharePressed;
 
-  /// Upload timestamp / relative time (e.g. "15m lalu" or "15 menit yang lalu").
   final String? timestamp;
 
-  /// Whether this report has been edited (FR-A2 marker).
   final bool isEdited;
 
-  /// Alignment of the timestamp below the actions (default: start / below upvote).
   final CrossAxisAlignment timestampAlignment;
 
   @override

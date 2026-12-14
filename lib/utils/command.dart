@@ -5,38 +5,26 @@ import 'result.dart';
 typedef CommandAction0<T> = Future<Result<T>> Function();
 typedef CommandAction1<T, A> = Future<Result<T>> Function(A);
 
-/// Pola Command (Arsitektur Skalabel Flutter) untuk membungkus aksi asinkron
-/// pada ViewModel.
-///
-/// Manfaat utama:
-/// - Melacak status [running], [completed], dan [error] secara terstandar.
-/// - Mencegah eksekusi ganda (anti-double-tap) selama aksi masih berjalan.
-/// - Menyimpan [result] terakhir dalam bentuk [Result] (`Ok` / `Error`).
 abstract class Command<T> extends ChangeNotifier {
   bool _running = false;
   bool _disposed = false;
   Result<T>? _result;
 
-  /// `true` saat aksi sedang berjalan.
   bool get running => _running;
 
-  /// `true` jika eksekusi terakhir berakhir dengan [Error].
   bool get error => _result is Error<T>;
 
-  /// `true` jika eksekusi terakhir berakhir dengan [Ok].
   bool get completed => _result is Ok<T>;
 
-  /// Hasil eksekusi terakhir (`null` sebelum dijalankan atau setelah dibersihkan).
   Result<T>? get result => _result;
 
-  /// Menghapus hasil eksekusi terakhir.
   void clearResult() {
     _result = null;
     _safeNotify();
   }
 
   Future<void> _execute(CommandAction0<T> action) async {
-    // Anti-double-tap: abaikan pemicuan baru selama aksi masih berjalan.
+
     if (_running) return;
 
     _running = true;
@@ -66,7 +54,6 @@ abstract class Command<T> extends ChangeNotifier {
   }
 }
 
-/// Command tanpa argumen (misalnya `refresh`, `locate`, `logout`).
 final class Command0<T> extends Command<T> {
   Command0(this._action);
 
@@ -75,7 +62,6 @@ final class Command0<T> extends Command<T> {
   Future<void> execute() => _execute(_action);
 }
 
-/// Command dengan 1 argumen bertipe [A] (misalnya `scanText(raw)`).
 final class Command1<T, A> extends Command<T> {
   Command1(this._action);
 

@@ -8,7 +8,6 @@ import '../../notification/data/notification_repository.dart';
 import '../../report/data/draft_repository.dart';
 import '../models/user_profile_model.dart';
 
-/// Model data statistik kontribusi pribadi dari endpoint `GET /api/users/me/stats` (FR-17 & FR-B6).
 class PersonalStatsData {
   final String period;
   final int allTimeReports;
@@ -76,7 +75,6 @@ class PersonalStatsData {
   }
 }
 
-/// Singleton repository untuk mengelola state profil pengguna dan log aktivitas pribadi.
 class UserProfileRepository extends ChangeNotifier {
   UserProfileRepository._() {
     _profile = _defaultProfile();
@@ -128,7 +126,6 @@ class UserProfileRepository extends ChangeNotifier {
 
   PersonalStatsData? statsForPeriod(String period) => _statsByPeriod[period];
 
-  /// Mengatur data profil pengguna (misalnya setelah login / register).
   void setProfile(UserProfileModel model) {
     final userChanged = _profile.userId != model.userId;
     _profile = model;
@@ -152,7 +149,6 @@ class UserProfileRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Memulihkan profil pengguna dari penyimpanan sesi lokal dan memvalidasi ke backend.
   Future<void> initFromSession() async {
     final savedData = await AuthSessionService.getSavedUser();
     if (savedData != null) {
@@ -167,7 +163,6 @@ class UserProfileRepository extends ChangeNotifier {
     ]);
   }
 
-  /// Memuat riwayat aktivitas pribadi dari backend `GET /api/users/me/activities` (FR-C5).
   Future<void> fetchMyActivities({
     String? type,
     DateTime? startDate,
@@ -205,8 +200,6 @@ class UserProfileRepository extends ChangeNotifier {
     }
   }
 
-  /// Memuat statistik kontribusi pribadi dan daftar laporan terbitan pengguna
-  /// langsung dari backend `GET /api/users/me/stats?period=` (FR-17 & FR-B6).
   Future<PersonalStatsData?> fetchMyStats({String period = 'semua'}) async {
     final token = await AuthSessionService.getToken();
     if (token == null || token.isEmpty) return null;
@@ -241,7 +234,6 @@ class UserProfileRepository extends ChangeNotifier {
     return _statsByPeriod[period];
   }
 
-  /// Memuat profil pengguna saat ini dari backend /api/auth/me jika ada token aktif.
   Future<void> fetchProfileFromBackend() async {
     try {
       final userJson = await UserApiService.getCurrentUser();
@@ -267,15 +259,10 @@ class UserProfileRepository extends ChangeNotifier {
       );
       notifyListeners();
     } catch (_) {
-      // Abaikan jika offline / koneksi timeout
+
     }
   }
 
-  /// Menyimpan perubahan profil ke server, lalu memperbarui tampilan dan sesi
-  /// lokal dengan data yang benar-benar tersimpan (FR-03).
-  ///
-  /// [photoPath] adalah path foto baru di perangkat. Melempar
-  /// [UserApiException] bila gagal; profil lama tetap dipakai.
   Future<void> updateProfile({
     String? nama,
     String? username,
@@ -295,7 +282,7 @@ class UserProfileRepository extends ChangeNotifier {
       photoPath: photoPath,
       client: client,
     );
-    // Pengguna sudah keluar/berganti akun selagi menunggu server.
+
     if (_profile.userId != userId) return;
 
     _profile = UserProfileModel.fromMap(userJson);
@@ -306,7 +293,6 @@ class UserProfileRepository extends ChangeNotifier {
     );
   }
 
-  /// Mengaktifkan / mematikan saklar pengingat harian & menyimpannya ke backend (FR-C1).
   Future<bool> togglePengingatHarian(bool value) async {
     final previous = _profile.pengingatAktif;
     _profile = _profile.copyWith(pengingatAktif: value);
@@ -326,7 +312,6 @@ class UserProfileRepository extends ChangeNotifier {
     return true;
   }
 
-  /// Menambahkan riwayat aktivitas sementara secara lokal agar UI langsung responsif.
   void addActivity({
     required ActivityActionType actionType,
     required String title,
@@ -347,7 +332,6 @@ class UserProfileRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menghapus seluruh riwayat aktivitas pribadi di backend & lokal (FR-C5).
   Future<bool> clearActivities() async {
     final backup = List<ActivityLogItem>.from(_activities);
     _activities.clear();
@@ -363,7 +347,6 @@ class UserProfileRepository extends ChangeNotifier {
     }
   }
 
-  /// Menghapus satu item riwayat aktivitas pribadi di backend & lokal (FR-C5).
   Future<bool> removeActivity(String id) async {
     final idx = _activities.indexWhere((item) => item.id == id);
     if (idx == -1) return false;
@@ -384,7 +367,6 @@ class UserProfileRepository extends ChangeNotifier {
     }
   }
 
-  /// Membersihkan seluruh state pengguna saat logout.
   void resetOnLogout() {
     _profile = _defaultProfile();
     _activities = [];

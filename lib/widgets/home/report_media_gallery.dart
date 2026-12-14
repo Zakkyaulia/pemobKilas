@@ -5,10 +5,6 @@ import '../../theme/home_colors.dart';
 import 'network_image_box.dart';
 import 'video_player_box.dart';
 
-/// Menampilkan media laporan (1–5 foto/video).
-///
-/// - 1 media: tampil seperti biasa (foto atau video).
-/// - > 1 media: carousel geser dengan penanda "1/3" dan titik indikator.
 class ReportMediaGallery extends StatefulWidget {
   const ReportMediaGallery({
     super.key,
@@ -18,13 +14,10 @@ class ReportMediaGallery extends StatefulWidget {
     this.semanticLabel,
   });
 
-  /// Path lokal atau URL media, urut sesuai `sort_order`.
   final List<String> media;
 
-  /// Rasio media; carousel memakai 16:9 bila null.
   final double? aspectRatio;
 
-  /// Tinggi foto tunggal bila [aspectRatio] null.
   final double? singleImageHeight;
 
   final String? semanticLabel;

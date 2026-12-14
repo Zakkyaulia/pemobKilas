@@ -8,8 +8,6 @@ import '../../../theme/home_colors.dart';
 import '../../profile/data/campus_users_data.dart';
 import '../view_models/user_search_view_model.dart';
 
-/// Hasil pencarian akun mahasiswa beserta keadaan kosong, memuat, dan gagal
-/// (FR-B4).
 class UserSearchSection extends StatelessWidget {
   const UserSearchSection({
     super.key,
@@ -229,7 +227,7 @@ class _UserCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            // Avatar
+
             if (user.avatarUrl != null)
               ClipRRect(
                 borderRadius: BorderRadius.circular(14),
@@ -245,7 +243,7 @@ class _UserCard extends StatelessWidget {
             else
               _AvatarFallback(user: user),
             const SizedBox(width: 12),
-            // User Info
+
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

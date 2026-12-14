@@ -8,24 +8,9 @@ import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import 'auth_text_field.dart';
 
-/// The authentication form card for the Login screen.
-///
-/// Contains:
-/// - Email field
-/// - Password field
-/// - Submit button with loading state
-///
-/// This widget manages its own form state (controllers, validation,
-/// form key) and delegates the login action to the [onSubmit] callback
-/// with the [AuthResult] on success, or shows an inline error on failure.
-///
-/// Form validation:
-/// - Email: must be a valid email format
-/// - Password: must not be empty, minimum 6 characters
 class LoginForm extends StatefulWidget {
   const LoginForm({super.key, this.onSubmit});
 
-  /// Called when login berhasil. Menerima [AuthResult] dari backend.
   final void Function(AuthResult result)? onSubmit;
 
   @override
@@ -38,7 +23,7 @@ class _LoginFormState extends State<LoginForm> {
   final _passwordController = TextEditingController();
 
   bool _isLoading = false;
-  String? _errorMessage; // pesan error inline dari API
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -48,7 +33,7 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   Future<void> _handleSubmit() async {
-    // Reset error sebelumnya
+
     if (_errorMessage != null) setState(() => _errorMessage = null);
     if (!_formKey.currentState!.validate()) return;
 
@@ -74,14 +59,12 @@ class _LoginFormState extends State<LoginForm> {
     }
   }
 
-  // ── Validators ──────────────────────────────────────────────────────────
-
   String? _validateEmail(String? value) {
     if (value == null || value.trim().isEmpty) {
       return 'Email tidak boleh kosong';
     }
     final email = value.trim();
-    // Basic email format check.
+
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
       return 'Format email tidak valid!';
     }
@@ -118,7 +101,7 @@ class _LoginFormState extends State<LoginForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // ── Email Field ─────────────────────────────────────────────
+
             AuthTextField(
               key: const ValueKey('email'),
               label: 'Email',
@@ -130,7 +113,6 @@ class _LoginFormState extends State<LoginForm> {
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // ── Password Field ──────────────────────────────────────────
             AuthTextField(
               label: 'Password',
               hintText: 'Masukkan password',
@@ -142,7 +124,6 @@ class _LoginFormState extends State<LoginForm> {
             ),
             const SizedBox(height: AppSpacing.xxl),
 
-            // ── Error Message dari API ──────────────────────────────────
             if (_errorMessage != null) ...[
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -173,7 +154,6 @@ class _LoginFormState extends State<LoginForm> {
               const SizedBox(height: AppSpacing.lg),
             ],
 
-            // ── Submit Button ───────────────────────────────────────────
             SizedBox(
               height: 52,
               child: ElevatedButton(

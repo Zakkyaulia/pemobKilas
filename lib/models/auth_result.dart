@@ -1,7 +1,3 @@
-/// Model untuk response autentikasi dari backend KILAS.
-///
-/// Cocok dengan shape `{ token, user }` yang dikembalikan
-/// oleh endpoint `POST /api/auth/login` dan `POST /api/auth/register`.
 class AuthResult {
   final String token;
   final AuthUser user;
@@ -16,9 +12,6 @@ class AuthResult {
   }
 }
 
-/// Data user yang dikembalikan bersama token autentikasi.
-///
-/// Field sesuai `toOwnUser()` di `userMapper.js` backend.
 class AuthUser {
   final String userId;
   final String email;
@@ -70,4 +63,3 @@ class AuthUser {
     };
   }
 }
-

@@ -14,7 +14,6 @@ import 'report_geo_data.dart';
 class MapView extends StatefulWidget {
   final double topInset;
 
-  /// Pengganti sumber titik laporan untuk pengujian.
   final Future<List<ReportGeoData>> Function()? loadReports;
   final TileProvider? tileProvider;
   const MapView({
@@ -56,7 +55,6 @@ class _MapViewState extends State<MapView> {
     super.dispose();
   }
 
-  /// Zona kepadatan; hanya dihitung ulang di background isolate saat titik berubah.
   Widget _buildDensityLayer() {
     final reports = _viewModel.visibleReports;
     if (!identical(reports, _zoneReports)) {
@@ -88,8 +86,7 @@ class _MapViewState extends State<MapView> {
   }
 
   void _onMapTap(TapPosition _, LatLng point) {
-    // Ketukan pada area hotspot saat zoom jauh: perbesar ke titik laporan
-    // terdekat dan buka pratinjaunya.
+
     if (_mapController.camera.zoom < 16.5) {
       final nearest = _viewModel.nearestTo(point);
       if (nearest != null) {
@@ -413,19 +410,18 @@ class _MapLayers extends StatelessWidget {
     final camera = MapCamera.of(context);
     final currentZoom = camera.zoom;
 
-    // Tampilkan titik pin/lingkaran padat individual HANYA pada zoom >= 16.5
     final bool showPoints = currentZoom >= 16.5;
 
     return Stack(
       children: [
-        // LAYER 2: Titik Individu (Point/Circle)
+
         if (showPoints)
           MarkerLayer(
             markers: reports.map((report) {
               final isSelected = report.id == selectedReportId;
               return Marker(
                 point: report.position,
-                // Pin yang terpilih sedikit lebih besar agar ada ruang untuk ring
+
                 width: isSelected ? 28 : 20,
                 height: isSelected ? 28 : 20,
                 child: GestureDetector(
@@ -436,8 +432,7 @@ class _MapLayers extends StatelessWidget {
                     width: isSelected ? 26 : 16,
                     height: isSelected ? 26 : 16,
                     decoration: BoxDecoration(
-                      // Pin terpilih: putih di tengah + ring biru tebal
-                      // Pin normal: merah solid
+
                       color: isSelected
                           ? HomeColors.surfacePure
                           : HomeColors.statusFacility,
@@ -459,7 +454,7 @@ class _MapLayers extends StatelessWidget {
                               BoxShadow(color: Colors.black26, blurRadius: 4),
                             ],
                     ),
-                    // Titik inti di dalam pin yang terpilih
+
                     child: isSelected
                         ? Center(
                             child: Container(

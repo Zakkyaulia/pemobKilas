@@ -11,7 +11,6 @@ import '../screens/profile/data/campus_users_data.dart';
 import '../screens/profile/models/user_profile_model.dart';
 import 'auth_session_service.dart';
 
-/// Hasil pencarian detail user via [UserApiService.getUserByUsername].
 sealed class UserLookupResult {
   const UserLookupResult();
 }
@@ -36,7 +35,6 @@ class UserLookupError extends UserLookupResult {
   const UserLookupError(this.message);
 }
 
-/// Service HTTP client untuk pemanggilan API endpoint `/api/users`.
 class UserApiException implements Exception {
   const UserApiException(this.message);
   final String message;
@@ -50,8 +48,6 @@ abstract final class UserApiService {
   static http.Client _resolveClient(http.Client? client) =>
       client ?? _sharedClient;
 
-  /// Memuat profil pengguna aktif dari `GET /api/auth/me` jika ada token.
-  /// Mengembalikan map data user, atau `null` bila belum login / gagal.
   static Future<Map<String, dynamic>?> getCurrentUser({
     http.Client? client,
   }) async {
@@ -78,11 +74,6 @@ abstract final class UserApiService {
     return null;
   }
 
-  /// Menyimpan perubahan profil lewat `PATCH /api/users/me` (FR-03).
-  ///
-  /// Hanya nilai yang tidak null yang dikirim; string kosong mengosongkan
-  /// kolomnya. Mengembalikan data user terbaru dari server, atau melempar
-  /// [UserApiException] berisi pesan yang siap ditampilkan.
   static Future<Map<String, dynamic>> updateProfile({
     String? nama,
     String? username,
@@ -162,10 +153,6 @@ abstract final class UserApiService {
     }
   }
 
-  /// Mencari pengguna berdasarkan username, nama, atau jurusan melalui backend Express.
-  ///
-  /// Mengembalikan list [CampusUserItem] dari database MySQL.
-  /// Jika [query] kosong, mengembalikan list kosong (awal pencarian kosong).
   static Future<List<CampusUserItem>> searchUsers(
     String query, {
     http.Client? client,
@@ -213,9 +200,6 @@ abstract final class UserApiService {
     };
   }
 
-  /// Mengambil data profil publik pengguna berdasarkan username dari backend.
-  ///
-  /// Mengembalikan [UserLookupResult] dengan rincian sukses, tidak ditemukan, atau error jaringan.
   static Future<UserLookupResult> getUserByUsername(
     String username, {
     http.Client? client,
@@ -271,10 +255,6 @@ abstract final class UserApiService {
     }
   }
 
-  /// Statistik kontribusi pribadi dari `GET /api/users/me/stats` (FR-B6).
-  ///
-  /// Melempar [UserApiException] jika server menolak atau isinya tidak sesuai;
-  /// error jaringan diteruskan apa adanya.
   static Future<Map<String, dynamic>> getMyStats(
     String period, {
     http.Client? client,
@@ -296,7 +276,6 @@ abstract final class UserApiService {
     throw const UserApiException('Gagal memuat statistik kontribusi.');
   }
 
-  /// Memperbarui preferensi pengingat harian ke `PATCH /api/users/me/preferences` (FR-C1).
   static Future<bool> updateDailyReminderPreference(
     bool enabled, {
     http.Client? client,
@@ -328,7 +307,6 @@ abstract final class UserApiService {
     }
   }
 
-  /// Mengambil riwayat aktivitas pribadi dari `GET /api/users/me/activities` (FR-C5).
   static Future<List<ActivityLogItem>> getMyActivities({
     String? type,
     String? startDate,
@@ -380,7 +358,6 @@ abstract final class UserApiService {
     }
   }
 
-  /// Menghapus satu entri riwayat aktivitas (`DELETE /api/users/me/activities/:id`).
   static Future<void> deleteMyActivity(
     String id, {
     http.Client? client,
@@ -402,7 +379,6 @@ abstract final class UserApiService {
     }
   }
 
-  /// Menghapus seluruh riwayat aktivitas pribadi (`DELETE /api/users/me/activities`).
   static Future<void> clearMyActivities({http.Client? client}) async {
     final token = await AuthSessionService.getToken();
     if (token == null || token.isEmpty) return;

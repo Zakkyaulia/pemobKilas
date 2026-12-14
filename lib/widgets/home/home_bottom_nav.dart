@@ -11,47 +11,26 @@ import '../../theme/home_colors.dart';
 import '../../theme/home_shadows.dart';
 import '../../theme/home_text_styles.dart';
 
-/// Navigation bar height (HTML `h-16` = 64px).
 const double _kNavHeight = 64;
 
-/// Nav icon size (HTML `text-[24px]`).
 const double _kNavIconSize = 24;
 
-/// FAB size (HTML `w-14 h-14` = 56px).
 const double _kFabSize = 56;
 
-/// FAB icon size (HTML `text-[28px]`).
 const double _kFabIconSize = 28;
 
-/// How far the FAB sticks out above the bar.
-/// (56px FAB centred in a 64px bar sits 4px from the top; HTML `-top-5`
-/// moves it 20px up => it overflows the bar by 16px.)
 const double _kFabOverflow = 16;
 
-/// Notification dot size (HTML `w-2 h-2` = 8px).
 const double _kDotSize = 8;
 
-/// Notification dot ring width (HTML `ring-1` = 1px).
 const double _kDotRingWidth = 1;
 
-/// Profile image size (HTML `w-6 h-6` = 24px).
 const double _kProfileSize = 24;
 
-/// Label top margin (Tailwind `mt-0.5` = 2px).
 const double _kLabelTopMargin = 2;
 
-/// Backdrop blur sigma (Tailwind `backdrop-blur-xl` = 24px).
 const double _kBlurSigma = 24;
 
-
-/// Fixed frosted-glass bottom navigation bar for the home screen.
-///
-/// Contains five items: Beranda, Peta, FAB "+", Notif (with red dot),
-/// and Akun (with profile picture).
-///
-/// The blur layer is clipped to the bar area only. The FAB lives outside
-/// the clipped layer so it can overflow the top edge without causing the
-/// backdrop blur to spread across the whole screen.
 class HomeBottomNav extends StatelessWidget {
   const HomeBottomNav({
     super.key,
@@ -59,10 +38,8 @@ class HomeBottomNav extends StatelessWidget {
     this.onTap,
   });
 
-  /// Currently selected tab index (0 = Beranda).
   final int currentIndex;
 
-  /// Called when a tab is tapped, with the tab index.
   final void Function(int index)? onTap;
 
   @override
@@ -75,7 +52,7 @@ class HomeBottomNav extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          // Glass layer: blur ONLY inside the bar area.
+
           Positioned(
             left: 0,
             right: 0,
@@ -116,7 +93,7 @@ class HomeBottomNav extends StatelessWidget {
                             isActive: currentIndex == 1,
                             onTap: () => onTap?.call(1),
                           ),
-                          // Empty slot reserved for the FAB.
+
                           const Expanded(child: SizedBox()),
                           ListenableBuilder(
                             listenable: NotificationRepository.instance,
@@ -149,7 +126,6 @@ class HomeBottomNav extends StatelessWidget {
             ),
           ),
 
-          // FAB outside the ClipRect: not clipped, still tappable.
           Positioned(
             top: 0,
             left: 0,
@@ -165,7 +141,6 @@ class HomeBottomNav extends StatelessWidget {
   }
 }
 
-/// Standard navigation item with icon + label.
 class _NavItem extends StatelessWidget {
   const _NavItem({
     required this.icon,
@@ -221,7 +196,6 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// Notification icon with a numeric unread badge.
 class _BadgedIcon extends StatelessWidget {
   const _BadgedIcon({
     required this.icon,
@@ -294,7 +268,6 @@ class _BadgedIcon extends StatelessWidget {
   }
 }
 
-/// Centre floating action button ("+") that hovers above the nav bar.
 class _FabCenter extends StatelessWidget {
   const _FabCenter({this.onTap});
 
@@ -323,7 +296,6 @@ class _FabCenter extends StatelessWidget {
   }
 }
 
-/// Profile picture navigation item that dynamically follows the current user's profile photo.
 class _ProfileNavItem extends StatelessWidget {
   const _ProfileNavItem({
     required this.label,

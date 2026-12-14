@@ -9,68 +9,50 @@ import 'package:latlong2/latlong.dart' hide Path;
 
 import 'report_geo_data.dart';
 
-// ── Konfigurasi klasifikasi kepadatan relatif ────────────────────────────────
-
-/// Batas bawah kategori "Sedang" (kepadatan relatif, bukan jumlah laporan).
 const double kDensityMediumThreshold = 0.30;
 
-/// Batas bawah kategori "Tinggi" (kepadatan relatif, bukan jumlah laporan).
 const double kDensityHighThreshold = 0.70;
 
-/// Kepadatan relatif minimum agar suatu area masih diwarnai hijau dasar.
 const double _kBaseThreshold = 0.06;
 
-/// Lebar transisi lembut (±) di sekitar setiap batas kategori.
 const double _kBlendBand = 0.035;
 
-/// Referensi kepadatan minimum, setara dengan N laporan yang bertumpuk di
-/// satu titik. Dengan nilai 2.0, 1 laporan menghasilkan kepadatan relatif
-/// 0.50 (zona "Sedang"/amber terlihat jelas tanpa harus zoom), sedangkan
-/// tumpukan ≥2 laporan mencapai zona "Tinggi" (≥0.70).
 const double _kMinReferenceMass = 2.0;
 
-/// Persentil kepadatan di lokasi laporan yang dipakai sebagai referensi
-/// (lebih tahan outlier dibanding nilai maksimum mutlak).
 const double _kReferencePercentile = 0.95;
 
-/// Batas bandwidth kernel (meter), proporsional dengan skala kampus.
 const double _kMinBandwidthM = 40;
 const double _kDefaultSingleBandwidthM = 100;
 const double _kMaxBandwidthM = 160;
 
-/// Resolusi grid: ukuran sel ≈ bandwidth / faktor ini, dibatasi maks piksel.
 const double _kCellsPerBandwidth = 10;
 const int _kMaxGridSide = 256;
 
-// ── Palet zona (warna tidak jenuh + alpha seimbang di atas poligon vektor) ──
-const _kNormal = (r: 0x86, g: 0xD4, b: 0xB0, a: 0.30); // soft green
-const _kMedium = (r: 0xFB, g: 0xBF, b: 0x24, a: 0.54); // warm amber
-const _kHigh = (r: 0xEF, g: 0x44, b: 0x44, a: 0.60); // vibrant coral red
+const _kNormal = (r: 0x86, g: 0xD4, b: 0xB0, a: 0.30);
+const _kMedium = (r: 0xFB, g: 0xBF, b: 0x24, a: 0.54);
+const _kHigh = (r: 0xEF, g: 0x44, b: 0x44, a: 0.60);
 
-/// Hasil visualisasi zona kepadatan yang siap ditampilkan pada peta.
 class DensityZonesOverlay {
   final ImageProvider image;
   final LatLngBounds bounds;
 
-  /// Batas wilayah pemantauan; kosong = tanpa pemotongan.
   final List<LatLng> boundary;
 
   const DensityZonesOverlay(this.image, this.bounds, this.boundary);
 
-  /// Layer flutter_map yang terikat ke koordinat geografis.
   Widget toLayer() {
     final layer = OverlayImageLayer(
       overlayImages: [
         OverlayImage(
           bounds: bounds,
           imageProvider: image,
-          // Interpolasi bilinear → transisi antarzona tetap halus saat di-zoom.
+
           filterQuality: FilterQuality.medium,
         ),
       ],
     );
     if (boundary.length < 3) return layer;
-    // Tepi luar dipotong secara vektor agar tetap tajam di semua level zoom.
+
     return Builder(
       builder: (context) => ClipPath(
         clipper: _BoundaryClipper(MapCamera.of(context), boundary),
@@ -80,7 +62,6 @@ class DensityZonesOverlay {
   }
 }
 
-/// Memproyeksikan polygon batas ke koordinat layar sesuai kamera aktif.
 class _BoundaryClipper extends CustomClipper<Path> {
   final MapCamera camera;
   final List<LatLng> boundary;
@@ -98,13 +79,6 @@ class _BoundaryClipper extends CustomClipper<Path> {
       old.camera != camera || !identical(old.boundary, boundary);
 }
 
-/// Membangun zona kepadatan organik dari koordinat laporan existing.
-///
-/// Jika [boundary] diberikan, seluruh area di dalamnya diberi warna hijau
-/// dasar dan zona di luarnya tidak ditampilkan.
-///
-/// Dijalankan sekali (bukan per frame / per pan) — hasilnya di-cache oleh
-/// pemanggil. Mengembalikan `null` jika tidak ada yang perlu digambar.
 DensityZonesOverlay? buildDensityZones(
   List<ReportGeoData> reports, {
   List<LatLng> boundary = const [],
@@ -118,8 +92,6 @@ DensityZonesOverlay? buildDensityZones(
   );
 }
 
-/// Versi asinkron dari [buildDensityZones] yang memindahkan kalkulasi KDE dan
-/// encoding PNG ke background isolate (`Isolate.run`) agar UI thread tetap mulus.
 Future<DensityZonesOverlay?> buildDensityZonesAsync(
   List<ReportGeoData> reports, {
   List<LatLng> boundary = const [],
@@ -150,8 +122,6 @@ _EncodedDensity? _computeDensityPng(
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-
 class _DensityGrid {
   final Uint8List pixels;
   final int width;
@@ -161,8 +131,6 @@ class _DensityGrid {
   _DensityGrid(this.pixels, this.width, this.height, this.bounds);
 }
 
-/// Kernel Density Estimation (Gaussian) pada grid lokal dalam meter,
-/// lalu normalisasi relatif dan pewarnaan per sel.
 _DensityGrid? _computeDensityGrid(
   List<ReportGeoData> reports,
   List<LatLng> boundary,
@@ -178,7 +146,6 @@ _DensityGrid? _computeDensityGrid(
   final hasBoundary = boundary.length >= 3;
   if (valid.isEmpty) return null;
 
-  // Proyeksi equirectangular lokal (akurat untuk cakupan ~1–2 km).
   final anchor = valid.isNotEmpty
       ? [for (final r in valid) r.position]
       : boundary;
@@ -200,9 +167,6 @@ _DensityGrid? _computeDensityGrid(
     ws[i] = valid[i].weight;
   }
 
-  // Bandwidth: Silverman's rule of thumb, dibatasi skala kampus.
-  // Jika hanya ada 1 titik (sigma == 0), gunakan bandwidth default kampus
-  // agar area perubahan warna tetap terlihat jelas sebelum di-zoom.
   double sx = 0, sy = 0;
   for (var i = 0; i < n; i++) {
     sx += xs[i] * xs[i];
@@ -218,8 +182,6 @@ _DensityGrid? _computeDensityGrid(
   final cutoff = 3 * h;
   final inv2h2 = 1 / (2 * h * h);
 
-  // Batas grid: bbox polygon batas (area di luarnya dipotong), atau
-  // bbox titik + padding 3h agar ekor kernel tidak terpotong.
   final bx = Float64List(boundary.length), by = Float64List(boundary.length);
   for (var i = 0; i < boundary.length; i++) {
     bx[i] = (boundary[i].longitude - lng0) * mPerDegLng;
@@ -245,8 +207,6 @@ _DensityGrid? _computeDensityGrid(
   maxX = minX + w * cell;
   maxY = minY + hgt * cell;
 
-  // Akumulasi kernel per titik hanya pada jendela radius 3h (hemat komputasi).
-  // Baris 0 = utara (sesuai orientasi gambar).
   final density = Float64List(w * hgt);
   final reach = (cutoff / cell).ceil();
   for (var i = 0; i < n; i++) {
@@ -264,8 +224,6 @@ _DensityGrid? _computeDensityGrid(
     }
   }
 
-  // Kepadatan referensi: persentil kepadatan di lokasi laporan (tahan
-  // outlier), dengan batas bawah agar dataset kecil tidak dianggap "Tinggi".
   final atPoints = Float64List(n);
   for (var i = 0; i < n; i++) {
     var d = 0.0;
@@ -288,13 +246,11 @@ _DensityGrid? _computeDensityGrid(
       ? _rasterizeInside(bx, by, w, hgt, minX, maxY, cell)
       : null;
 
-  // Pewarnaan: kategori dari kepadatan relatif, dengan transisi radial lembut.
   final pixels = Uint8List(w * hgt * 4);
   for (var k = 0; k < density.length; k++) {
     final rel = density[k] / reference;
     if (inside != null) {
-      // Area hijau dasar sudah digambar secara vektor oleh PolygonLayer,
-      // sehingga bitmap ini hanya merender pendaran hotspot Kuning/Merah.
+
       if (inside[k] == 0) continue;
       final tMed = _smoothBand(kDensityMediumThreshold, 0.14, rel);
       if (tMed <= 0) continue;
@@ -340,8 +296,6 @@ _DensityGrid? _computeDensityGrid(
   return _DensityGrid(pixels, w, hgt, bounds);
 }
 
-/// Mask sel di dalam polygon (scanline even-odd), diperlebar 1 sel agar
-/// tidak ada celah transparan di tepi potongan vektor.
 Uint8List _rasterizeInside(
   Float64List bx,
   Float64List by,
@@ -393,10 +347,8 @@ Uint8List _rasterizeInside(
   return out;
 }
 
-/// Smoothstep 0→1 di sekitar [edge] selebar ±[_kBlendBand].
 double _smooth(double edge, double x) => _smoothBand(edge, _kBlendBand, x);
 
-/// Smoothstep 0→1 di sekitar [edge] selebar ±[band].
 double _smoothBand(double edge, double band, double x) {
   final t = ((x - (edge - band)) / (2 * band)).clamp(0.0, 1.0);
   return t * t * (3 - 2 * t);
@@ -404,10 +356,8 @@ double _smoothBand(double edge, double band, double x) {
 
 double _lerp(num a, num b, double t) => a + (b - a) * t;
 
-/// Encoder PNG RGBA minimal (deflate "stored", tanpa kompresi) dalam Dart
-/// murni — sinkron dan tidak bergantung pada backend renderer (Skia/Impeller).
 Uint8List _encodePng(Uint8List rgba, int width, int height) {
-  // Data mentah: setiap baris diawali byte filter 0 (None).
+
   final stride = width * 4;
   final raw = Uint8List(height * (stride + 1));
   for (var y = 0; y < height; y++) {
@@ -419,7 +369,6 @@ Uint8List _encodePng(Uint8List rgba, int width, int height) {
     );
   }
 
-  // Zlib stream dengan blok deflate stored (≤ 65535 byte per blok).
   final z = BytesBuilder(copy: false)..add([0x78, 0x01]);
   var off = 0;
   do {
@@ -445,7 +394,7 @@ Uint8List _encodePng(Uint8List rgba, int width, int height) {
   final ihdr = BytesBuilder()
     ..add(_u32(width))
     ..add(_u32(height))
-    ..add([8, 6, 0, 0, 0]); // 8-bit, RGBA
+    ..add([8, 6, 0, 0, 0]);
 
   final out = BytesBuilder(copy: false)
     ..add([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);

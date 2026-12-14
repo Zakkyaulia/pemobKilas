@@ -12,9 +12,6 @@ import '../home/models/report_model.dart';
 import '../home/report_detail_screen.dart';
 import 'data/user_profile_repository.dart';
 
-
-/// Halaman khusus untuk melihat seluruh laporan mahasiswa secara penuh (Daftar Lengkap).
-/// Menggunakan kerangka frosted-glass header bar yang konsisten dengan desain utama.
 class AllReportsScreen extends StatefulWidget {
   const AllReportsScreen({super.key});
 
@@ -83,7 +80,7 @@ class _AllReportsScreenState extends State<AllReportsScreen> {
 
           return Stack(
             children: [
-              // ── Scrollable list konten ──────────────────────────────
+
               ListView(
                 padding: EdgeInsets.fromLTRB(
                   AppSpacing.lg,
@@ -92,7 +89,7 @@ class _AllReportsScreenState extends State<AllReportsScreen> {
                   40,
                 ),
                 children: [
-                  // Search & Filter bar
+
                   TextField(
                     onChanged: (val) => setState(() => _searchQuery = val),
                     style: HomeTextStyles.bodyMd.copyWith(
@@ -134,7 +131,6 @@ class _AllReportsScreenState extends State<AllReportsScreen> {
 
                   const SizedBox(height: 12),
 
-                  // Filter Chips
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
@@ -205,7 +201,6 @@ class _AllReportsScreenState extends State<AllReportsScreen> {
                 ],
               ),
 
-              // ── Header frosted glass ─────────────────────────────────
               Positioned(
                 top: 0,
                 left: 0,

@@ -42,7 +42,6 @@ ReportModel _sampleReport({
   'created_at': '2026-04-10T09:00:00.000Z',
 });
 
-/// Fake ViewModel murni tanpa jaringan untuk menguji UI Dashboard Kontribusi (FR-B6).
 class _FakePersonalStatsViewModel extends ChangeNotifier
     implements PersonalStatsViewModel {
   _FakePersonalStatsViewModel({this.stats, this.error});
@@ -234,7 +233,7 @@ void main() {
         expect(find.text('@zakky'), findsWidgets);
         expect(find.textContaining('Sistem Informasi'), findsWidgets);
         expect(find.text('Proyektor ruang B201 buram'), findsOneWidget);
-        // Privasi: tab Bookmark dan QR Profil tidak boleh muncul di profil orang lain.
+
         expect(find.text('Bookmark'), findsNothing);
         expect(find.text('QR Profil Mahasiswa'), findsNothing);
       },
@@ -264,7 +263,6 @@ void main() {
         expect(find.text('QR Saya'), findsOneWidget);
         expect(find.text('Pindai QR'), findsOneWidget);
 
-        // Pindah ke tab Pindai QR dan uji hasil validasi QR non-KILAS.
         await tester.tap(find.text('Pindai QR'));
         await tester.pumpAndSettle();
 

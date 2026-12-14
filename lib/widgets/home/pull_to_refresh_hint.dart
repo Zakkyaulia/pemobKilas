@@ -2,14 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../theme/home_colors.dart';
 
-/// Bounce icon size (HTML `text-[16px]`).
 const double _kIconSize = 16;
 
-/// Visual hint shown at the top of the feed, indicating that the user
-/// can pull down to refresh. Appears at 60 % opacity.
-///
-/// This is a **static indicator only** — actual refresh behaviour is
-/// handled by [RefreshIndicator] in the parent screen.
 class PullToRefreshHint extends StatelessWidget {
   const PullToRefreshHint({super.key});
 

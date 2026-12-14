@@ -20,8 +20,6 @@ List<ReportGeoData> _findCluster(
     )
     .toList();
 
-/// State Peta Hotspot (FR-B2): titik laporan, filter kategori, dan pratinjau.
-/// Kamera peta tetap dipegang tampilannya.
 class MapViewModel extends ChangeNotifier {
   MapViewModel({
     Future<List<ReportGeoData>> Function()? loadReports,
@@ -38,7 +36,6 @@ class MapViewModel extends ChangeNotifier {
     'Informasi Penting',
   ];
 
-  /// Jarak ketukan terjauh (derajat) yang masih dianggap mengenai hotspot.
   static const double _tapReachDeg = 0.0022;
 
   final ReportRepository _repo;
@@ -60,14 +57,10 @@ class MapViewModel extends ChangeNotifier {
   bool _isOpening = false;
   LatLng? _myPosition;
 
-  /// Titik yang lolos filter kategori. Objek daftarnya hanya berganti saat
-  /// isinya berubah, sehingga aman dipakai sebagai penanda hitung ulang zona.
   List<ReportGeoData> get visibleReports => _visibleReports;
 
-  /// Laporan yang pratinjaunya sedang dibuka.
   ReportGeoData? get selected => _selected;
 
-  /// Laporan di sekitar [selected], termasuk dirinya sendiri.
   int get clusterSize => _cluster.length;
   int get clusterIndex => _clusterIndex;
 
@@ -81,7 +74,6 @@ class MapViewModel extends ChangeNotifier {
   bool isCategorySelected(String category) =>
       _selectedCategories.contains(category);
 
-  /// Memuat ulang seluruh titik. Titik lama dipertahankan jika gagal.
   Future<void> refresh() async {
     final request = ++_request;
     _isLoading = true;
@@ -103,8 +95,6 @@ class MapViewModel extends ChangeNotifier {
     }
   }
 
-  /// Menyalakan atau mematikan [category]. Mengembalikan false jika ditolak
-  /// karena minimal satu kategori harus tetap aktif.
   bool toggleCategory(String category) {
     if (_selectedCategories.length == 1 && isCategorySelected(category)) {
       return false;
@@ -117,8 +107,6 @@ class MapViewModel extends ChangeNotifier {
     return true;
   }
 
-  // ── Pratinjau ───────────────────────────────────────────────────────────
-
   void select(ReportGeoData report) {
     _cluster = _findCluster(report, _visibleReports)
       ..sort((a, b) => a.id.compareTo(b.id));
@@ -127,7 +115,6 @@ class MapViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Berpindah ke laporan sebelum (-1) atau sesudah (1) dalam satu kumpulan.
   void moveInCluster(int delta) {
     _clusterIndex = (_clusterIndex + delta) % _cluster.length;
     _selected = _cluster[_clusterIndex];
@@ -140,7 +127,6 @@ class MapViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Laporan terdekat dari [point] yang masih dalam jangkauan ketukan.
   ReportGeoData? nearestTo(LatLng point) {
     ReportGeoData? nearest;
     var shortest = double.infinity;
@@ -154,8 +140,6 @@ class MapViewModel extends ChangeNotifier {
     return shortest <= _tapReachDeg ? nearest : null;
   }
 
-  /// Mengambil laporan lengkap dari [selected]. Melempar jika gagal; null jika
-  /// tidak ada yang dipilih atau masih ada yang sedang dibuka.
   Future<ReportModel?> loadSelectedReport() async {
     final id = _selected?.id;
     if (id == null || _isOpening) return null;
@@ -169,10 +153,6 @@ class MapViewModel extends ChangeNotifier {
     }
   }
 
-  // ── Lokasiku ────────────────────────────────────────────────────────────
-
-  /// Mengunci GPS lalu menandai posisi pengguna. Mengembalikan null jika posisi
-  /// ditolak [isAllowed] (di luar peta kampus). Melempar jika GPS gagal.
   Future<LatLng?> locate({required bool Function(LatLng) isAllowed}) async {
     _isLocating = true;
     notifyListeners();

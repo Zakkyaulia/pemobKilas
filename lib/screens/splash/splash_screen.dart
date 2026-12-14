@@ -7,8 +7,6 @@ import '../auth/login_screen.dart';
 import '../main_screen.dart';
 import '../profile/data/user_profile_repository.dart';
 
-/// Screen pembuka (Splash Screen) dengan animasi logo KILAS,
-/// efek cahaya pulsing (civic pulse), dan transisi halus ke halaman login.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -32,7 +30,6 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 2800),
     );
 
-    // Animasi logo membesar halus dengan sedikit bouncing
     _scaleAnimation = Tween<double>(begin: 0.75, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
@@ -40,7 +37,6 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
 
-    // Animasi muncul perlahan (fade-in)
     _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
@@ -48,7 +44,6 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
 
-    // Animasi teks judul dan tagline meluncur dari bawah (sinkron dengan logo)
     _slideAnimation =
         Tween<Offset>(begin: const Offset(0, 0.15), end: Offset.zero).animate(
           CurvedAnimation(
@@ -59,7 +54,6 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller.forward();
 
-    // Otomatis berpindah ke LoginScreen setelah animasi dinikmati (~4 detik total)
     _controller.addStatusListener((status) {
       if (status == AnimationStatus.completed) {
         Future.delayed(
@@ -104,7 +98,7 @@ class _SplashScreenState extends State<SplashScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // ── Konten Utama (Logo + Judul + Tagline) ───────────────
+
           Center(
             child: AnimatedBuilder(
               animation: _controller,
@@ -114,7 +108,7 @@ class _SplashScreenState extends State<SplashScreen>
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      // Logo KILAS langsung tanpa box
+
                       ScaleTransition(
                         scale: _scaleAnimation,
                         child: Image.asset(
@@ -133,12 +127,11 @@ class _SplashScreenState extends State<SplashScreen>
                       ),
                       const SizedBox(height: 10),
 
-                      // Nama Aplikasi & Tagline
                       SlideTransition(
                         position: _slideAnimation,
                         child: Column(
                           children: [
-                            // Subtitle Resmi
+
                             Text(
                               'KABAR LINTAS ANDALAS',
                               style: HomeTextStyles.labelMd.copyWith(
@@ -158,7 +151,6 @@ class _SplashScreenState extends State<SplashScreen>
             ),
           ),
 
-          // ── Footer Versi & Progress Halus di Bawah ────────────────
           Positioned(
             bottom: screenHeight * 0.06,
             left: 0,

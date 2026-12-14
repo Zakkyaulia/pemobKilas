@@ -8,29 +8,19 @@ import '../../theme/home_colors.dart';
 import '../../theme/home_shadows.dart';
 import '../../theme/home_text_styles.dart';
 
-/// Header bar height (HTML `h-16` = 64px).
 const double _kBarHeight = 64;
 
-/// Logo height matching text block height (50px).
 const double _kLogoHeight = 50;
 
-/// Search button size (HTML `w-10 h-10` = 40px).
 const double _kSearchButtonSize = 40;
 
-/// Search icon size (HTML `text-[24px]`).
 const double _kSearchIconSize = 24;
 
-/// Backdrop blur sigma matching Tailwind `backdrop-blur-xl` (24px).
 const double _kBlurSigma = 24;
 
-/// Fixed frosted-glass header bar for the home screen.
-///
-/// Menyajikan logo di kiri, teks "KILAS" tepat di tengah (center),
-/// dan tombol cari di sebelah kanan.
 class HomeAppBar extends StatelessWidget {
   const HomeAppBar({super.key, this.onSearchPressed});
 
-  /// Called when the search icon is tapped.
   final VoidCallback? onSearchPressed;
 
   @override
@@ -55,7 +45,7 @@ class HomeAppBar extends StatelessWidget {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  // Logo di sebelah kiri
+
                   Align(
                     alignment: Alignment.centerLeft,
                     child: SizedBox(
@@ -82,7 +72,6 @@ class HomeAppBar extends StatelessWidget {
                     ),
                   ),
 
-                  // Teks "KILAS" persis di tengah
                   Center(
                     child: Text(
                       'KILAS',
@@ -94,7 +83,6 @@ class HomeAppBar extends StatelessWidget {
                     ),
                   ),
 
-                  // Tombol cari di sebelah kanan
                   Align(
                     alignment: Alignment.centerRight,
                     child: _SearchButton(onPressed: onSearchPressed),
@@ -109,7 +97,6 @@ class HomeAppBar extends StatelessWidget {
   }
 }
 
-/// Circular search action button.
 class _SearchButton extends StatelessWidget {
   const _SearchButton({this.onPressed});
 

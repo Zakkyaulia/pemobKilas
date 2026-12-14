@@ -53,7 +53,6 @@ void main() {
     service.onMainScreenReady();
     expect(opened, [_id]);
 
-    // MainScreen baru muncul sebelum yang lama dibuang: tetap siap.
     service
       ..onMainScreenReady()
       ..onMainScreenDisposed();

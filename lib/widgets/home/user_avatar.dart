@@ -4,15 +4,10 @@ import 'package:flutter/material.dart';
 import '../../theme/home_colors.dart';
 import '../../theme/home_text_styles.dart';
 
-/// Design spec: `w-10 h-10` = 40×40 avatar.
 const double _kDefaultSize = 40;
 
-/// Icon size inside the avatar (HTML `text-[20px]`).
 const double _kIconSize = 20;
 
-/// Circular avatar displaying an [avatarUrl], [initials] text, or an [icon].
-///
-/// Used in report card headers for user avatars and official accounts.
 class UserAvatar extends StatelessWidget {
   const UserAvatar({
     super.key,
@@ -25,22 +20,16 @@ class UserAvatar extends StatelessWidget {
   }) : assert(avatarUrl != null || initials != null || icon != null,
             'Either avatarUrl, initials, or icon must be provided');
 
-  /// URL, file path, or asset path to the user's avatar image.
   final String? avatarUrl;
 
-  /// Two-letter initials (e.g. "ZA", "AH").
   final String? initials;
 
-  /// Icon to display instead of initials (e.g. [Icons.person]).
   final IconData? icon;
 
-  /// Circle background color.
   final Color backgroundColor;
 
-  /// Text / icon color.
   final Color foregroundColor;
 
-  /// Diameter of the circle.
   final double size;
 
   Widget _buildFallback() {

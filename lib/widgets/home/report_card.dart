@@ -5,18 +5,11 @@ import '../../theme/app_spacing.dart';
 import '../../theme/home_text_styles.dart';
 import 'report_media_gallery.dart';
 import 'report_card_footer.dart';
-import 'report_card_header.dart';
 
-/// Gap between title and description (Tailwind `gap-1` = 4px).
 const double _kTitleDescGap = 4;
 
-/// Vertical gap between major sections (Tailwind `gap-3` = 12px).
 const double _kSectionGap = 12;
 
-/// Full-width user report card for the home feed.
-///
-/// Composes [ReportCardHeader], title, description, an optional
-/// [ReportMediaGallery], and [ReportCardFooter].
 class ReportCard extends StatelessWidget {
   const ReportCard({
     super.key,
@@ -41,61 +34,42 @@ class ReportCard extends StatelessWidget {
     this.onTap,
   });
 
-  /// Upload timestamp / time ago text (e.g. "15m lalu").
   final String? timestamp;
 
-  /// Whether this report has been edited.
   final bool isEdited;
 
-  /// Alignment of timestamp in the footer.
   final CrossAxisAlignment timestampAlignment;
 
-  /// Pre-built [ReportCardHeader] widget.
   final Widget header;
 
-  /// Report title (bold headline).
   final String title;
 
-  /// Report body text (clamped to 2 lines).
   final String description;
 
-  /// Optional photo URL — omit for text-only reports.
   final String? imageUrl;
 
-  /// Seluruh media laporan (1–5). Bila kosong, [imageUrl] yang dipakai.
   final List<String> media;
 
-  /// Height of the image container (default 224px = Tailwind `h-56`).
   final double imageHeight;
 
-  /// Optional dynamic aspect ratio (e.g. 16/9, 1/1, 4/3, 9/16).
   final double? aspectRatio;
 
-  /// Accessibility label for the image.
   final String? imageSemanticLabel;
 
-  /// Upvote count for the footer pill.
   final int upvoteCount;
 
-  /// Whether the upvote starts active.
   final bool isUpvoted;
 
-  /// Whether the bookmark starts active.
   final bool isBookmarked;
 
-  /// Upvote state change callback.
   final void Function(bool isUpvoted, int count)? onUpvoteChanged;
 
-  /// Upvote cooldown rejection callback.
   final VoidCallback? onUpvoteCooldown;
 
-  /// Bookmark state change callback.
   final void Function(bool isBookmarked)? onBookmarkChanged;
 
-  /// Share button callback.
   final VoidCallback? onSharePressed;
 
-  /// Tapped anywhere on the card (navigates to detail).
   final VoidCallback? onTap;
 
   @override
@@ -140,7 +114,6 @@ class ReportCard extends StatelessWidget {
   }
 }
 
-/// Title + description text block with tight vertical spacing.
 class _TitleDescription extends StatelessWidget {
   const _TitleDescription({
     required this.title,

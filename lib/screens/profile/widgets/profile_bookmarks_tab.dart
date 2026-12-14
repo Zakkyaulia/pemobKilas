@@ -10,9 +10,6 @@ import '../../home/models/report_model.dart';
 import '../all_bookmarks_screen.dart';
 import '../../home/report_detail_screen.dart';
 
-/// Tab tampilan Koleksi Bookmark berbentuk Grid di Profil (FR-10).
-///
-/// Sesuai keputusan tim, koleksi bookmark ditampilkan tanpa kunci biometrik.
 class ProfileBookmarksTab extends StatefulWidget {
   const ProfileBookmarksTab({
     super.key,
@@ -92,7 +89,7 @@ class _ProfileBookmarksTabState extends State<ProfileBookmarksTab> {
             ),
           ),
           const SizedBox(height: 10),
-          // Grid 2-kolom sesuai spesifikasi FR-10
+
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -136,7 +133,7 @@ class _ProfileBookmarksTabState extends State<ProfileBookmarksTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Thumbnail
+
                       Stack(
                         children: [
                           ClipRRect(

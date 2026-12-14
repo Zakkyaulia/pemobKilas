@@ -225,7 +225,6 @@ void main() {
       expect(saved.mediaPaths.single, isNot(sourceImage.path));
       expect(File(saved.mediaPaths.single).existsSync(), isTrue);
 
-      // Simulasikan restart aplikasi dengan membaca ulang dari SQLite (DraftRepository baru)
       final reopenedRepo = DraftRepository.forTesting(
         dao: dao,
         docsDirProvider: () async => tempRoot,
@@ -237,13 +236,11 @@ void main() {
       expect(reopenedRepo.getDraft('draft-1')?.title, 'Lampu Jalan Mati');
       expect(reopenedRepo.getDraft('draft-1')?.mediaPaths, saved.mediaPaths);
 
-      // Isolasi akun: user-b tidak boleh melihat draft milik user-a
       repo.setCurrentUser('user-b');
       expect(repo.draftCount, 0);
       repo.setCurrentUser('user-a');
       expect(repo.draftCount, 1);
 
-      // Edit draft tanpa duplikasi dan status di-reset ke menunggu
       await repo.updateStatus('draft-1', DraftStatus.gagal, errorMessage: 'Timeout');
       final edited = await repo.updateDraft(
         saved.copyWith(title: 'Lampu Jalan Mati Total'),
@@ -253,7 +250,6 @@ void main() {
       expect(edited.status, DraftStatus.menunggu);
       expect(edited.errorMessage, isNull);
 
-      // Pastikan status reset saat reload bila sempat tertahan di mengunggah
       await repo.updateStatus('draft-1', DraftStatus.mengunggah);
       final deletedWhileUploading = await repo.deleteDraft('draft-1');
       expect(deletedWhileUploading, isFalse);
@@ -262,7 +258,6 @@ void main() {
       await reopenedRepo.reloadFromStorage();
       expect(reopenedRepo.getDraft('draft-1')?.status, DraftStatus.menunggu);
 
-      // Setelah status menunggu, delete menghapus draft dari SQLite & file media salinan
       await repo.updateStatus('draft-1', DraftStatus.menunggu);
       final deleted = await repo.deleteDraft('draft-1');
       expect(deleted, isTrue);
@@ -367,7 +362,6 @@ void main() {
       expect(repo.getDraft('d-fail')?.status, DraftStatus.gagal);
       expect(repo.getDraft('d-fail')?.errorMessage, contains('luar radius'));
 
-      // Panggil auto-sync lagi -> draft gagal TIDAK dicoba ulang otomatis (no infinite loop)
       final secondRun = await syncService.syncPendingDrafts();
       expect(secondRun.uploaded, 0);
       expect(secondRun.failed, 0);
@@ -388,7 +382,7 @@ void main() {
         await tester.runAsync(() async {
           tempDir = await Directory.systemTemp.createTemp('kilas_off_ui_');
           mediaFile = File('${tempDir.path}/bukti.png');
-          // 1x1 transparent PNG valid agar Image.file tidak memicu error decode.
+
           await mediaFile.writeAsBytes([
             0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
             0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
@@ -609,11 +603,10 @@ void main() {
       });
 
       await reminder.init();
-      // Awalnya kosong -> dibatalkan 1x untuk bersihkan jadwal lama.
+
       expect(scheduledCalls, isEmpty);
       expect(cancelledIds, [DraftReminderService.notificationId]);
 
-      // Tambah draft menunggu -> menjadwalkan pengingat lokal.
       await repo.saveDraft(
         DraftModel(
           id: 'c6-1',
@@ -635,19 +628,15 @@ void main() {
       expect(scheduledCalls.single['delay'], const Duration(hours: 2));
       expect(scheduledCalls.single['data'], {'type': 'draft_reminder'});
 
-      // Sync ulang tanpa perubahan tidak menjadwalkan ulang.
       await reminder.syncSchedule();
       expect(scheduledCalls.length, 1);
 
-      // Nonaktifkan preferensi -> jadwal dibatalkan.
       await reminder.setEnabled(false);
       expect(cancelledIds.length, 2);
 
-      // Aktifkan kembali -> dijadwalkan lagi.
       await reminder.setEnabled(true);
       expect(scheduledCalls.length, 2);
 
-      // Draft selesai diunggah / dihapus -> jadwal dibatalkan.
       await repo.completeUploadedDraft('c6-1');
       await reminder.syncSchedule();
       expect(cancelledIds.length, 3);
@@ -718,7 +707,6 @@ void main() {
         await db.close();
       });
 
-      // Saat belum ada draft: pakai teks contoh demo
       final okEmpty = await reminder.triggerDemoReminder(
         delay: const Duration(seconds: 5),
       );
@@ -727,7 +715,6 @@ void main() {
       expect(demoCalls.last['body'], contains('Contoh Laporan Demo'));
       expect(demoCalls.last['delay'], const Duration(seconds: 5));
 
-      // Saat ada draft asli: pakai judul draft asli
       await repo.saveDraft(
         DraftModel(
           id: 'demo-1',
@@ -748,4 +735,3 @@ void main() {
     });
   });
 }
-

@@ -12,7 +12,6 @@ import '../home/models/report_model.dart';
 import '../profile/data/user_profile_repository.dart';
 import '../profile/models/user_profile_model.dart';
 
-// ─── Design tokens mapped to centralized HomeColors ──────────────────────────
 const Color _kPrimary = HomeColors.primary;
 const Color _kConditionBg = HomeColors.conditionBg;
 const Color _kConditionBorder = HomeColors.conditionBorder;
@@ -23,18 +22,6 @@ const double _kRadiusLg = 16.0;
 const double _kRadiusMd = 12.0;
 const double _kRadiusSm = 8.0;
 
-/// Halaman edit laporan (FR-A2) yang 100% konsisten dengan [CreateReportScreen].
-///
-/// Pengguna dapat mengubah:
-/// 1. Kategori laporan ("Kondisi Kampus" vs "Informasi Penting")
-/// 2. Judul laporan
-/// 3. Keterangan / Deskripsi lengkap
-///
-/// Aturan bisnis:
-/// - Hanya dapat diedit dalam waktu 24 jam sejak diterbitkan.
-/// - **Media (foto/video) tidak dapat diubah** karena merupakan bukti laporan.
-///   Untuk mengganti media, hapus laporan lalu buat ulang.
-/// - Hasil edit akan ditandai dengan label "diedit".
 class EditReportScreen extends StatefulWidget {
   const EditReportScreen({
     super.key,
@@ -52,11 +39,9 @@ class _EditReportScreenState extends State<EditReportScreen> {
   late final TextEditingController _descriptionController;
 
   late String _selectedCategory;
-  /// Media laporan (path lokal atau URL), 1–5 item, maks. 1 video.
-  /// Media laporan, hanya ditampilkan (tidak dapat diubah).
+
   late final List<String> _media;
   bool _isSubmitting = false;
-
 
   static const int _maxDescriptionLength = 1500;
 
@@ -67,7 +52,6 @@ class _EditReportScreenState extends State<EditReportScreen> {
     _descriptionController =
         TextEditingController(text: widget.report.description ?? '');
 
-    // Standarisasi label kategori agar cocok dengan 'Kondisi Kampus' dan 'Informasi Penting'
     if (ReportCategories.isImportantInfo(widget.report.badgeLabel)) {
       _selectedCategory = 'Informasi Penting';
     } else {
@@ -119,8 +103,6 @@ class _EditReportScreenState extends State<EditReportScreen> {
     final title = _titleController.text.trim();
     final description = _descriptionController.text.trim();
 
-    // Validasi konsisten persis seperti di CreateReportScreen:
-    // Cukup pastikan judul dan keterangan tidak kosong (tanpa batasan minimal 10 karakter yang kaku).
     if (title.isEmpty) {
       _showErrorSnackBar('Mohon masukkan judul laporan.');
       return;
@@ -237,7 +219,6 @@ class _EditReportScreenState extends State<EditReportScreen> {
       return;
     }
 
-    // Catat riwayat aktivitas pengguna
     UserProfileRepository.instance.addActivity(
       actionType: ActivityActionType.ubahLaporan,
       title: 'Mengubah Laporan',
@@ -248,7 +229,6 @@ class _EditReportScreenState extends State<EditReportScreen> {
     if (!mounted) return;
     setState(() => _isSubmitting = false);
 
-    // Feedback sukses ramah
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -298,31 +278,25 @@ class _EditReportScreenState extends State<EditReportScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── 1. Banner Batas Waktu 24 Jam (FR-A2) ─────────────────────
+
               _buildTimerBanner(context, isDark),
               const SizedBox(height: AppSpacing.lg),
 
-              // ── 2. Media bukti (hanya pratinjau, tidak dapat diubah) ─────
               _buildMediaSection(context, isDark),
               const SizedBox(height: AppSpacing.lg),
 
-              // ── 3. Kartu Lokasi Tersemat (Read-only) ─────────────────────
               _buildLocationCard(context, isDark),
               const SizedBox(height: AppSpacing.xl),
 
-              // ── 4. Pilihan Kategori Isu (Gaya CreateReportScreen) ─────────
               _buildCategorySelector(context, isDark),
               const SizedBox(height: AppSpacing.xl),
 
-              // ── 5. Input Judul Laporan ──────────────────────────────────
               _buildTitleInput(context, isDark),
               const SizedBox(height: AppSpacing.lg),
 
-              // ── 6. Input Keterangan Laporan ──────────────────────────────
               _buildDescriptionInput(context, isDark),
               const SizedBox(height: AppSpacing.xxl),
 
-              // ── 7. Tombol Aksi Bawah (Tidak akan tenggelam) ───────────────
               _buildActionButtons(context, isDark),
               const SizedBox(height: AppSpacing.xxl),
             ],
@@ -476,8 +450,6 @@ class _EditReportScreenState extends State<EditReportScreen> {
     );
   }
 
-  /// Media bukti laporan: hanya pratinjau. Media tidak dapat diubah setelah
-  /// laporan dibuat (mencegah bukti ditukar setelah mendapat upvote).
   Widget _buildMediaSection(BuildContext context, bool isDark) {
     final note = Container(
       width: double.infinity,
@@ -523,7 +495,6 @@ class _EditReportScreenState extends State<EditReportScreen> {
     );
   }
 
-  /// Kartu Lokasi Tersemat (Read-only dengan layout kartu CreateReportScreen)
   Widget _buildLocationCard(BuildContext context, bool isDark) {
     return Container(
       width: double.infinity,
@@ -633,7 +604,6 @@ class _EditReportScreenState extends State<EditReportScreen> {
     );
   }
 
-  /// Pilihan Kategori Isu (Gaya kartu CreateReportScreen dengan radio check circle & icon box)
   Widget _buildCategorySelector(BuildContext context, bool isDark) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -650,7 +620,7 @@ class _EditReportScreenState extends State<EditReportScreen> {
         const SizedBox(height: 10),
         Row(
           children: [
-            // Card 1: Kondisi Kampus
+
             Expanded(
               child: _buildCategoryCard(
                 context: context,
@@ -665,7 +635,7 @@ class _EditReportScreenState extends State<EditReportScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            // Card 2: Informasi Penting
+
             Expanded(
               child: _buildCategoryCard(
                 context: context,
@@ -791,7 +761,6 @@ class _EditReportScreenState extends State<EditReportScreen> {
     );
   }
 
-  /// Input judul laporan rapi dengan single-border outline matching CreateReportScreen.
   Widget _buildTitleInput(BuildContext context, bool isDark) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -844,7 +813,6 @@ class _EditReportScreenState extends State<EditReportScreen> {
     );
   }
 
-  /// Input keterangan laporan (deskripsi) rapi matching CreateReportScreen.
   Widget _buildDescriptionInput(BuildContext context, bool isDark) {
     final currentLength = _descriptionController.text.length;
 
@@ -920,7 +888,6 @@ class _EditReportScreenState extends State<EditReportScreen> {
     );
   }
 
-  /// Tombol aksi bawah (Tinggi 50px, teks presisi, berada di dalam scroll view sehingga tidak tenggelam)
   Widget _buildActionButtons(BuildContext context, bool isDark) {
     final canEdit = _canEdit;
 

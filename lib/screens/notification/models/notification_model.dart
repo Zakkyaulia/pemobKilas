@@ -1,25 +1,15 @@
 import 'package:flutter/material.dart';
 
-/// Tipe notifikasi dalam aplikasi KILAS (sesuai PRD & ERD).
-///
-/// Konfirmasi aksi sendiri (buat/edit/hapus laporan) cukup ditampilkan
-/// sebagai snackbar, tidak disimpan sebagai notifikasi.
 enum NotifType {
-  /// Laporanmu mencapai milestone upvote: 25, 50, 100, lalu setiap
-  /// kelipatan 100 (FR-11 / FR-A8). Di server: `upvote_milestone`.
+
   upvote,
 
-  /// Pengingat harian "Belum melapor hari ini" jam 16:00 WIB
-  /// (FR-18 / FR-B7). Di server: `pengingat_harian`.
   pengingat,
 }
 
-/// Milestone upvote yang memicu notifikasi: 25, 50, 100, lalu kelipatan 100.
-/// Harus sama dengan `isMilestone` di backend (report.service.js).
 bool isUpvoteMilestone(int count) =>
     count == 25 || count == 50 || (count >= 100 && count % 100 == 0);
 
-/// Model satu item notifikasi.
 class NotificationItem {
   const NotificationItem({
     required this.id,
@@ -38,10 +28,8 @@ class NotificationItem {
   final DateTime timestamp;
   final bool isRead;
 
-  /// ID laporan terkait untuk navigasi, jika ada.
   final String? reportId;
 
-  /// Ikon yang merepresentasikan tipe notifikasi ini.
   IconData get icon {
     switch (type) {
       case NotifType.upvote:
@@ -51,7 +39,6 @@ class NotificationItem {
     }
   }
 
-  /// Warna aksen untuk ikon dan garis indikator.
   Color get accentColor {
     switch (type) {
       case NotifType.upvote:
@@ -61,7 +48,6 @@ class NotificationItem {
     }
   }
 
-  /// Warna background ikon (lebih terang).
   Color get iconBgColor {
     switch (type) {
       case NotifType.upvote:
@@ -71,7 +57,6 @@ class NotificationItem {
     }
   }
 
-  /// Label kategori singkat untuk chip.
   String get categoryLabel {
     switch (type) {
       case NotifType.upvote:
@@ -81,7 +66,6 @@ class NotificationItem {
     }
   }
 
-  /// Membuat salinan item dengan field yang diperbarui.
   NotificationItem copyWith({
     String? id,
     NotifType? type,
@@ -102,10 +86,9 @@ class NotificationItem {
     );
   }
 
-  /// Membuat [NotificationItem] dari Map / SQLite / JSON.
   factory NotificationItem.fromMap(Map<String, dynamic> map) {
     NotifType parseType(String? typeStr) {
-      // Nama tipe dari server (ERD) dipetakan ke enum aplikasi.
+
       switch (typeStr) {
         case 'upvote':
         case 'upvote_milestone':
@@ -126,10 +109,8 @@ class NotificationItem {
     );
   }
 
-  /// Alias [fromMap] untuk JSON.
   factory NotificationItem.fromJson(Map<String, dynamic> json) => NotificationItem.fromMap(json);
 
-  /// Mengonversi [NotificationItem] ke Map (SQLite).
   Map<String, dynamic> toMap() {
     return {
       'id': id,
@@ -142,6 +123,5 @@ class NotificationItem {
     };
   }
 
-  /// Mengonversi [NotificationItem] ke JSON (alias [toMap]).
   Map<String, dynamic> toJson() => toMap();
 }

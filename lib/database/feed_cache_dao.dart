@@ -7,7 +7,6 @@ import '../screens/home/models/report_model.dart';
 import '../services/auth_session_service.dart';
 import 'app_database.dart';
 
-/// Isi cache Timeline beserta waktu data itu diambil dari server.
 class CachedFeed {
   const CachedFeed({required this.reports, required this.cachedAt});
 
@@ -15,11 +14,6 @@ class CachedFeed {
   final DateTime cachedAt;
 }
 
-/// Akses tabel `feed_cache`: salinan halaman pertama Timeline Global (FR-B1).
-///
-/// Dipisah per akun karena status upvote dan bookmark berbeda tiap pengguna.
-/// Cache bersifat pelengkap: kegagalan SQLite tidak boleh mengganggu Timeline,
-/// sehingga semua error hanya dicatat.
 class FeedCacheDao {
   FeedCacheDao({AppDatabase? database, Future<String> Function()? userId})
     : _database = database ?? AppDatabase.instance,
@@ -28,7 +22,6 @@ class FeedCacheDao {
   final AppDatabase _database;
   final Future<String> Function() _userId;
 
-  /// Cache milik akun yang sedang login, atau null jika belum ada.
   Future<CachedFeed?> load() async {
     try {
       final userId = await _userId();
@@ -62,7 +55,6 @@ class FeedCacheDao {
     }
   }
 
-  /// Mengganti seluruh cache akun ini dengan [reports] (urutan dipertahankan).
   Future<void> replace(List<ReportModel> reports, DateTime cachedAt) async {
     try {
       final userId = await _userId();
@@ -97,7 +89,6 @@ class FeedCacheDao {
     }
   }
 
-  /// Menghapus cache semua akun di HP ini (dipanggil saat logout).
   Future<void> clear() async {
     try {
       final db = await _database.open();

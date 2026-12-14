@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Jenis aksi dalam riwayat aktivitas pengguna (FR-24 & FR-C6).
 enum ActivityActionType {
   buatLaporan,
   ubahLaporan,
@@ -9,7 +8,6 @@ enum ActivityActionType {
   bookmark,
 }
 
-/// Item riwayat aktivitas pribadi pengguna (FR-24 & FR-C6).
 class ActivityLogItem {
   const ActivityLogItem({
     required this.id,
@@ -72,7 +70,6 @@ class ActivityLogItem {
     }
   }
 
-  /// Membuat [ActivityLogItem] dari Map / SQLite / JSON.
   factory ActivityLogItem.fromMap(Map<String, dynamic> map) {
     ActivityActionType parseAction(dynamic raw) {
       final normalized = (raw ?? '').toString().trim().toLowerCase();
@@ -114,10 +111,8 @@ class ActivityLogItem {
     );
   }
 
-  /// Alias [fromMap] untuk format JSON.
   factory ActivityLogItem.fromJson(Map<String, dynamic> json) => ActivityLogItem.fromMap(json);
 
-  /// Mengonversi [ActivityLogItem] ke format Map (SQLite).
   Map<String, dynamic> toMap() {
     return {
       'id': id,
@@ -129,14 +124,9 @@ class ActivityLogItem {
     };
   }
 
-  /// Mengonversi [ActivityLogItem] ke format JSON.
   Map<String, dynamic> toJson() => toMap();
 }
 
-/// Model profil pengguna sesuai spesifikasi PRD (Entitas User).
-///
-/// Atribut: user_id, email, username, nama, bio, foto_profil,
-/// pengingat_aktif, fakultas, jurusan.
 class UserProfileModel {
   const UserProfileModel({
     required this.userId,
@@ -157,7 +147,7 @@ class UserProfileModel {
   final String bio;
   final String? fotoProfil;
   final bool pengingatAktif;
-  /// Opsional: tidak wajib diisi oleh civitas non-mahasiswa.
+
   final String? fakultas;
   final String? jurusan;
 
@@ -180,13 +170,12 @@ class UserProfileModel {
       bio: bio ?? this.bio,
       fotoProfil: fotoProfil ?? this.fotoProfil,
       pengingatAktif: pengingatAktif ?? this.pengingatAktif,
-      // null = tidak diubah, string kosong = dikosongkan.
+
       fakultas: fakultas == null ? this.fakultas : _orNull(fakultas),
       jurusan: jurusan == null ? this.jurusan : _orNull(jurusan),
     );
   }
 
-  /// Membuat [UserProfileModel] dari Map / SQLite / API Backend.
   factory UserProfileModel.fromMap(Map<String, dynamic> map) {
     return UserProfileModel(
       userId: (map['user_id'] ?? map['userId'] ?? '').toString(),
@@ -204,10 +193,8 @@ class UserProfileModel {
   static String? _orNull(String? v) =>
       (v == null || v.trim().isEmpty) ? null : v.trim();
 
-  /// Alias [fromMap] untuk JSON backend.
   factory UserProfileModel.fromJson(Map<String, dynamic> json) => UserProfileModel.fromMap(json);
 
-  /// Mengonversi [UserProfileModel] ke Map (untuk SQLite / Local Storage).
   Map<String, dynamic> toMap() {
     return {
       'user_id': userId,
@@ -222,6 +209,5 @@ class UserProfileModel {
     };
   }
 
-  /// Mengonversi [UserProfileModel] ke JSON untuk sinkronisasi ke API.
   Map<String, dynamic> toJson() => toMap();
 }

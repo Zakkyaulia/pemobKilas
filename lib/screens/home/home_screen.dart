@@ -19,28 +19,18 @@ import 'models/report_model.dart';
 import 'report_detail_screen.dart';
 import '../profile/public_profile_screen.dart';
 
-/// Toast icon size (HTML `text-[18px]`).
 const double _kToastIconSize = 18;
 
-/// Toast gap between icon and text (Tailwind `gap-2` = 8px).
 const double _kToastGap = 8;
 
-/// Toast vertical padding (Tailwind `py-2.5` = 10px).
 const double _kToastVPadding = 10;
 
-/// Bottom margin to position toast above nav (HTML `bottom-20` = 80px).
 const double _kToastBottomMargin = 80;
 
-/// Horizontal margin for the toast pill.
 const double _kToastHMargin = 40;
 
-/// Jarak sisa scroll (px) ke bawah sebelum halaman berikutnya dimuat.
 const double _kLoadMoreThreshold = 400;
 
-/// Home screen — Beranda feed assembling header, cards, and bottom nav.
-///
-/// Mengelola state feed laporan lokal `_reports` dan menangani navigasi
-/// ke [ReportDetailScreen] serta menerima data return (pop result).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -51,18 +41,16 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final ReportRepository _repo = ReportRepository.instance;
 
-  /// Filter terakhir yang diterapkan di halaman Cari & Filter (disimpan di memori).
   SearchFilterResult? _lastFilter;
 
   final ScrollController _scrollController = ScrollController();
 
-  /// Pesan error saat halaman pertama gagal dimuat (feed masih kosong).
   String? _initialError;
 
   @override
   void initState() {
     super.initState();
-    // Listen to repository changes (e.g. from detail screen) to rebuild feed
+
     _repo.addListener(_onRepoChanged);
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialFeed());
@@ -81,26 +69,22 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
   }
 
-  /// Infinite scroll: saat mendekati bawah, muat 20 laporan berikutnya.
   void _onScroll() {
     if (!_scrollController.hasClients) return;
-    // Setelah gagal, muat ulang hanya lewat tombol "Coba lagi" (cegah spam request).
+
     if (_repo.loadMoreError != null) return;
     if (_scrollController.position.extentAfter < _kLoadMoreThreshold) {
       _repo.loadMore();
     }
   }
 
-  /// Tampilkan Timeline terakhir dari SQLite lebih dulu, lalu perbarui dari
-  /// server. Saat offline, data terakhir itu tetap bisa dibaca.
   Future<void> _loadInitialFeed() async {
     await _repo.loadCached();
     if (!mounted) return;
-    // Kegagalan pertama cukup dijelaskan lewat banner "data terakhir".
+
     await _refreshFeed(notifyFailure: !_repo.isFromCache);
   }
 
-  /// Muat ulang feed dari laporan terbaru (buka Home & pull-to-refresh).
   Future<void> _refreshFeed({bool notifyFailure = true}) async {
     try {
       final applied = await _repo.refresh();
@@ -111,7 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (_repo.length == 0) {
         setState(() => _initialError = e.toString());
       } else if (notifyFailure) {
-        // Feed lama tetap ditampilkan; cukup beri tahu bahwa refresh gagal.
+
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
@@ -126,7 +110,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// Kembali ke feed tanpa filter (semua laporan, terbaru di atas).
   Future<void> _clearFilter() async {
     try {
       final applied = await _repo.refresh(filter: ReportFilter.none);
@@ -146,7 +129,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// Keterangan bahwa yang tampil adalah data terakhir dari SQLite.
   Widget _buildStaleCacheBar(BuildContext context) {
     return Container(
       margin: const EdgeInsets.all(AppSpacing.sm),
@@ -185,7 +167,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// Bar di atas feed yang menandakan filter sedang aktif.
   Widget _buildActiveFilterBar(BuildContext context) {
     final summary = _lastFilter?.summary ?? '';
     final total = _repo.totalCount;
@@ -236,7 +217,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// Baris paling bawah feed: loading, error, kosong, atau "sudah semua".
   Widget _buildFeedFooter(BuildContext context) {
     final secondary = AppPalette.textSecondary(context);
     Widget message(String text, {IconData? icon, Widget? action}) => Padding(
@@ -263,7 +243,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
 
-    // Yang tampil masih salinan dari SQLite; halaman berikutnya butuh server.
     if (_repo.isFromCache && !_repo.isLoading) {
       return message(
         'Sambungkan ke internet untuk melihat laporan lainnya.',
@@ -271,7 +250,6 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    // Halaman pertama belum pernah berhasil dimuat
     if (!_repo.hasLoadedOnce) {
       if (_repo.isLoading || _initialError == null) {
         return const Padding(
@@ -332,9 +310,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return const SizedBox(height: 48);
   }
 
-  /// 5. Navigation / Result Workflow:
-  /// Berpindah ke [ReportDetailScreen] membawa objek data [ReportModel],
-  /// lalu menunggu (await) nilai result yang dikembalikan saat user kembali.
   Future<void> _navigateToDetail(ReportModel report) async {
     final updatedReport = await Navigator.push<ReportModel>(
       context,
@@ -343,27 +318,22 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
 
-    // Jika ada hasil perubahan data dari halaman detail, perbarui state feed
     if (updatedReport != null && mounted) {
       _repo.updateById(updatedReport.id, updatedReport);
     }
   }
 
-  /// Navigasi ke halaman Cari & Filter, lalu terima hasil filter dari pop result.
-  /// Ini mendemonstrasikan Navigation/Result workflow: mengirim data antar screen.
   Future<void> _navigateToSearch() async {
     final filterResult = await Navigator.push<SearchFilterResult>(
       context,
       MaterialPageRoute(
-        // Kirim filter terakhir ke screen berikutnya agar pilihan user tidak reset
+
         builder: (context) => SearchFilterScreen(initialFilter: _lastFilter),
       ),
     );
 
-    // 5. Navigation/Result: Terima data result dari screen Cari & Filter
-    // (null berarti user kembali tanpa menekan "Terapkan filter")
     if (filterResult != null && mounted) {
-      // Feed sudah difilter oleh layar Cari & Filter (repository yang sama).
+
       setState(() => _lastFilter = filterResult.isActive ? filterResult : null);
 
       ScaffoldMessenger.of(context)
@@ -427,7 +397,6 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    // 4. Feedback: SnackBar
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -470,8 +439,6 @@ class _HomeScreenState extends State<HomeScreen> {
       );
   }
 
-  /// 3. Validation & 4. Feedback (Feed Level):
-  /// Memberikan feedback ketika tap upvote di feed dilakukan terlalu cepat (< 2 detik).
   void _handleFeedUpvoteCooldown() {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -594,21 +561,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final topPadding = MediaQuery.of(context).padding.top;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
-    // Header = status bar + 64px bar height.
     final headerHeight = topPadding + 64;
-    // Bottom nav = 64px bar + safe area + extra space for FAB overflow.
+
     final bottomNavHeight = 64 + bottomPadding + 20;
 
     return Scaffold(
       backgroundColor: AppPalette.canvas(context),
       body: Stack(
         children: [
-          // ── Scrollable feed ──────────────────────────────────────
+
           RefreshIndicator(
             color: HomeColors.primaryContainer,
-            // Pull-to-refresh: ulang dari laporan terbaru (halaman 1).
+
             onRefresh: _refreshFeed,
-            // Infinite scroll: item dibangun saat terlihat, +1 baris footer.
+
             child: ListView.builder(
               controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
@@ -665,7 +631,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          // ── Fixed header ─────────────────────────────────────────
           Positioned(
             top: 0,
             left: 0,
@@ -678,7 +643,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Maps a [ReportModel] to a uniform [ReportCard] widget.
 class _FeedItem extends StatelessWidget {
   const _FeedItem({
     super.key,
@@ -757,15 +721,14 @@ class _FeedItem extends StatelessWidget {
     return ReportCardHeader(
       avatar: avatar,
       displayName: report.authorName,
-      // Jangan tampilkan email/handle di feed agar header lapang dan tidak menumpuk
+
       username: null,
       metaIcon: report.metaIcon,
       metaIconColor: report.metaIconColor,
-      // Hanya lokasi (waktu upload dipindah ke footer di bawah button upvote)
+
       metaText: report.locationDisplay,
       badge: badge,
       onAuthorTap: onAuthorTap,
     );
   }
 }
-

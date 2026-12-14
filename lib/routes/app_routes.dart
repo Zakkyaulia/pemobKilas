@@ -8,17 +8,14 @@ import '../screens/report/create_report_screen.dart';
 import '../screens/report/draft_screen.dart';
 import '../services/report_api_service.dart';
 
-/// Konfigurasi rute navigasi aplikasi KILAS untuk deep-link & notifikasi in-app.
 class AppRoutes {
   AppRoutes._();
 
   static const String home = '/home';
   static const String detail = '/detail';
 
-  /// Layar buat laporan; tujuan notifikasi pengingat harian (FR-B7).
   static const String createReport = '/report/create';
 
-  /// Layar draft laporan; tujuan notifikasi pengingat draft lokal (FR-C6).
   static const String drafts = '/drafts';
 
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
@@ -70,8 +67,6 @@ class AppRoutes {
   }
 }
 
-/// Layar perantara untuk membuka [ReportDetailScreen] dari ID laporan
-/// yang dibawa oleh item notifikasi atau riwayat aktivitas.
 class _ReportDetailByIdScreen extends StatefulWidget {
   const _ReportDetailByIdScreen({required this.reportId});
 
@@ -154,7 +149,6 @@ class _ReportDetailByIdScreenState extends State<_ReportDetailByIdScreen> {
   }
 }
 
-/// Halaman cadangan untuk route yang tidak dikenal.
 class _NotFoundScreen extends StatelessWidget {
   const _NotFoundScreen({this.routeName});
 

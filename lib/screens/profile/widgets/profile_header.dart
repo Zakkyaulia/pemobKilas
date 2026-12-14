@@ -13,11 +13,6 @@ import '../models/user_profile_model.dart';
 import 'edit_profile_dialog.dart';
 import 'qr_profile_sheet.dart';
 
-/// Bagian header informasi profil pengguna.
-///
-/// Menampilkan: Foto profil (bisa diubah dari galeri dengan dialog izin privasi),
-/// Nama lengkap, Username, Program Studi/Fakultas, Bio, serta dua tombol aksi
-/// utama: [Edit Profil] dan [QR Profil].
 class ProfileHeader extends StatelessWidget {
   const ProfileHeader({
     super.key,
@@ -27,7 +22,7 @@ class ProfileHeader extends StatelessWidget {
   final UserProfileModel user;
 
   Future<void> _handleChangePhoto(BuildContext context) async {
-    // 1. Tampilkan Dialog Izin Akses & Privasi (konsisten dengan halaman upload laporan)
+
     final accepted = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -170,7 +165,6 @@ class ProfileHeader extends StatelessWidget {
       return;
     }
 
-    // 2. Buka Galeri foto via image_picker
     try {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
@@ -190,7 +184,7 @@ class ProfileHeader extends StatelessWidget {
               ),
               backgroundColor: const Color(0xFF334155),
               behavior: SnackBarBehavior.floating,
-              // Ditutup saat hasilnya tiba.
+
               duration: const Duration(minutes: 2),
             ),
           );
@@ -301,7 +295,7 @@ class ProfileHeader extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Avatar interaktif (bisa ditekan untuk ganti foto dari galeri)
+
               GestureDetector(
                 onTap: () => _handleChangePhoto(context),
                 child: Stack(
@@ -329,7 +323,7 @@ class ProfileHeader extends StatelessWidget {
                             : _buildInitialsAvatar(context),
                       ),
                     ),
-                    // Badge ikon kamera kecil di pojok kanan bawah avatar
+
                     Positioned(
                       bottom: 0,
                       right: 0,
@@ -362,7 +356,7 @@ class ProfileHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.lg),
-              // Nama, username, jurusan, bio
+
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -413,7 +407,7 @@ class ProfileHeader extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
-          // Tombol aksi Edit Profil & QR Profil (diperbaiki agar teks tidak tenggelam)
+
           Row(
             children: [
               Expanded(

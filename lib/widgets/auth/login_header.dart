@@ -6,22 +6,6 @@ import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 
-/// The header section of the Login screen.
-///
-/// Displays:
-/// - App logo / mascot placeholder [MISSING ASSET]
-/// - "KILAS" title (26px, w700)
-/// - Campus status micro-banner [ASSUMPTION: static UI]
-/// - Supporting description text
-///
-/// Layout follows the Figma design hierarchy:
-/// ```
-/// Column (center aligned)
-///   ├── Logo placeholder
-///   ├── "KILAS" heading
-///   ├── Campus status badge
-///   └── Description text
-/// ```
 class LoginHeader extends StatelessWidget {
   const LoginHeader({super.key});
 
@@ -31,7 +15,6 @@ class LoginHeader extends StatelessWidget {
       children: [
         const SizedBox(height: AppSpacing.xxl),
 
-        // ── Logo / Mascot ─────────────────────────────────────────────
         Container(
           width: 80,
           height: 80,
@@ -49,7 +32,6 @@ class LoginHeader extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
 
-        // ── App Title ─────────────────────────────────────────────────
         Text(
           'KILAS',
           style: AppTextStyles.heading.copyWith(
@@ -58,7 +40,6 @@ class LoginHeader extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
 
-        // ── Campus Status Micro-Banner ────────────────────────────────
         Container(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
@@ -93,7 +74,6 @@ class LoginHeader extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
 
-        // ── Supporting Description ────────────────────────────────────
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Text(

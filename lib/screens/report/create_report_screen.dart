@@ -23,7 +23,6 @@ import 'draft_screen.dart';
 import 'media_rules.dart';
 import 'models/draft_model.dart';
 
-// ─── Design tokens mapped to centralized HomeColors ──────────────────────────
 const Color _kPrimary = HomeColors.primary;
 const Color _kConditionBg = HomeColors.conditionBg;
 const Color _kConditionBorder = HomeColors.conditionBorder;
@@ -34,15 +33,6 @@ const double _kRadiusLg = 16.0;
 const double _kRadiusMd = 12.0;
 const double _kRadiusSm = 8.0;
 
-/// Screen untuk membuat dan mengunggah laporan baru ke aplikasi KILAS.
-///
-/// Fitur Fungsional & Keamanan:
-/// - Default tampilan: 2 opsi pemilihan (Kamera & Galeri)
-/// - Dialog Izin Keamanan & Ketentuan Privasi (Terms & Policy)
-/// - Integrasi nyata [ImagePicker]: 1–5 media per laporan (maks. 1 video), lihat [MediaRules]
-/// - Konfirmasi dialog: Kirim Laporan, Simpan Draft, dan Hapus Media (mencegah salah klik)
-/// - Intersepsi navigasi Back (PopScope) dengan konfirmasi jika ada draf/media belum disimpan
-/// - Teks tombol rapi dan vertikal presisi tanpa kepotong
 class CreateReportScreen extends StatefulWidget {
   const CreateReportScreen({
     super.key,
@@ -51,13 +41,10 @@ class CreateReportScreen extends StatefulWidget {
     this.draftRepository,
   });
 
-  /// Draft yang ingin dilanjutkan penulisannya (null bila membuat laporan baru dari awal).
   final DraftModel? initialDraft;
 
-  /// Opsional override pengecekan koneksi (dipakai untuk pengujian widget).
   final ConnectivityChecker? connectivityChecker;
 
-  /// Opsional override repository draft (dipakai untuk pengujian widget).
   final DraftRepository? draftRepository;
 
   @override
@@ -70,25 +57,19 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
   final ImagePicker _picker = ImagePicker();
 
-  /// Media yang dipilih pengguna (1–5, maks. 1 video), urut sesuai pilihan.
   final List<XFile> _mediaFiles = [];
 
-  /// Index media yang sedang ditampilkan di pratinjau besar.
   int _activeMediaIndex = 0;
 
   List<String> get _mediaPaths => _mediaFiles.map((f) => f.path).toList();
 
-  /// Status persetujuan Syarat & Kebijakan Privasi (Terms & Policy).
   bool _hasConsent = false;
 
-  /// Kategori yang dipilih: 'Kondisi Kampus' atau 'Informasi Penting'.
   String _selectedCategory = 'Kondisi Kampus';
 
-  /// Status & data penguncian GPS asli
   GpsLockStatus _gpsStatus = GpsLockStatus.initial;
   String _locationName = 'Menghubungkan ke sensor GPS...';
 
-  /// Koordinat GPS yang tersimpan sebagai label lokasi laporan.
   String? _resolvedLocationName;
   String _coordinates = '';
   double? _latitude;
@@ -97,8 +78,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   String? _gpsErrorMessage;
   bool _isInCampusArea = true;
 
-  /// Form terkunci jika Fake GPS terdeteksi atau GPS terkunci di luar batas
-  /// kampus — hanya tombol Refresh lokasi yang tetap aktif.
   bool get _isFormLocked =>
       _gpsStatus == GpsLockStatus.fakeGpsDetected ||
       (_gpsStatus == GpsLockStatus.locked && !_isInCampusArea);
@@ -120,7 +99,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     _titleController.addListener(() {
       setState(() {});
     });
-    // Kunci titik koordinat GPS secara otomatis jika belum ada dari draft
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.initialDraft == null || _latitude == null) {
         _lockGpsPosition();
@@ -128,7 +107,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     });
   }
 
-  /// Memulihkan data dari draft yang dipilih jika ada
   void _restoreFromDraftIfAny() {
     final draft = widget.initialDraft;
     if (draft == null) return;
@@ -147,7 +125,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         continue;
       }
       try {
-        // Lewati file yang sudah dihapus sistem dari penyimpanan sementara.
+
         if (File(path).existsSync()) _mediaFiles.add(XFile(path));
       } catch (_) {
         _mediaFiles.add(XFile(path));
@@ -178,7 +156,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     super.dispose();
   }
 
-  /// Cek apakah pengguna telah memasukkan perubahan yang belum disimpan.
   bool get _hasUnsavedChanges {
     if (_allowPopWithoutPrompt) return false;
     return _mediaFiles.isNotEmpty ||
@@ -192,7 +169,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     });
   }
 
-  /// Menampilkan Pop-up Keamanan / Terms & Policy sebelum mengakses Kamera atau Galeri.
   Future<bool> _requestMediaConsent(String sourceName) async {
     if (_hasConsent) return true;
 
@@ -385,7 +361,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Menambahkan media bila lolos [MediaRules] (jumlah, 1 video, ukuran).
   Future<bool> _tryAddMedia(XFile file, {required bool isVideo}) async {
     final error = MediaRules.validateAdd(
       current: _mediaPaths,
@@ -404,7 +379,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     return true;
   }
 
-  /// Menolak membuka pemilih media bila slot sudah penuh.
   bool _ensureSlotAvailable({bool forVideo = false}) {
     if (_mediaFiles.length >= MediaRules.maxMediaPerReport) {
       _showErrorSnackBar('Maksimal ${MediaRules.maxMediaPerReport} media per laporan.');
@@ -417,7 +391,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     return true;
   }
 
-  /// Membuka aksi Kamera (bisa foto atau video).
   Future<void> _handleCameraAction() async {
     final granted = await _requestMediaConsent('Kamera');
     if (!granted) return;
@@ -513,7 +486,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Membuka aksi Galeri (bisa pilih foto atau video).
   Future<void> _handleGalleryAction() async {
     final granted = await _requestMediaConsent('Galeri');
     if (!granted) return;
@@ -613,7 +585,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Dialog konfirmasi sebelum menghapus satu media terlampir.
   Future<void> _confirmRemoveMedia(int index) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -737,9 +708,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Mengunci titik koordinat GPS pengguna secara nyata via LocationService.
-  /// Menggunakan koordinat langsung (tanpa reverse geocoding nama tempat)
-  /// dan menolak lokasi palsu (Fake GPS / Mock Location).
   Future<void> _lockGpsPosition() async {
     if (!mounted) return;
     setState(() {
@@ -767,7 +735,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         _resolvedLocationName = formattedCoords;
         _locationName = formattedCoords;
         _gpsErrorMessage = null;
-        // Batas wilayah kampus Unand (polygon, sama dengan peta hotspot)
+
         _isInCampusArea = CampusBoundary.contains(LatLng(lat, lng));
       });
 
@@ -821,11 +789,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     }
   }
 
-  /// Membuka pengaturan lokasi atau aplikasi saat izin/layanan bermasalah.
   Future<void> _handleGpsAction() async {
     if (_gpsStatus == GpsLockStatus.serviceDisabled) {
       await LocationService.instance.openLocationSettings();
-      // Tunggu sebentar dan coba kunci kembali
+
       Future.delayed(const Duration(seconds: 1), _lockGpsPosition);
     } else if (_gpsStatus == GpsLockStatus.permissionDeniedForever) {
       await LocationService.instance.openAppSettings();
@@ -834,7 +801,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     }
   }
 
-  /// Menampilkan dialog peringatan bahwa GPS wajib dikunci sebelum laporan dikirim.
   void _showGpsRequiredDialog() {
     showDialog(
       context: context,
@@ -940,9 +906,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-
-
-  /// Menampilkan dialog konfirmasi sebelum benar-benar mengirim laporan.
   Future<void> _confirmAndSubmitReport() async {
     if (_isSubmitting) return;
     _isSubmitting = true;
@@ -950,7 +913,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       final title = _titleController.text.trim();
       final description = _descriptionController.text.trim();
 
-      // FR-04: minimal satu foto/video (sama dengan validasi server).
       if (_mediaFiles.isEmpty) {
         _showErrorSnackBar(
           'Lampirkan minimal satu foto atau video sebagai bukti laporan.',
@@ -975,7 +937,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         return;
       }
 
-      // ── Validasi Wajib: Titik Koordinat GPS Harus Terkunci Terlebih Dahulu ──
       if (_gpsStatus != GpsLockStatus.locked ||
           _latitude == null ||
           _longitude == null) {
@@ -983,7 +944,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         return;
       }
 
-      // ── Validasi Wajib: Lokasi Harus Berada di Dalam Batas Kampus UNAND ──
       if (!CampusBoundary.contains(LatLng(_latitude!, _longitude!))) {
         _showErrorSnackBar(
           'Lokasi Anda berada di luar area kampus UNAND. Laporan hanya dapat dikirim dari dalam area kampus.',
@@ -991,7 +951,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         return;
       }
 
-      // ── FR-C2: Jika perangkat offline, otomatis simpan ke draft & beri pesan mengambang ──
       final isOnline = await (widget.connectivityChecker?.call() ??
           DraftSyncService.instance.checkOnline());
       if (!mounted) return;
@@ -1086,7 +1045,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   }
 
   Future<void> _executeSubmitReport(String title, String description) async {
-    // Tampilkan loading dialog selama upload
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -1137,7 +1096,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       );
     } on ReportException catch (e) {
       if (!mounted) return;
-      Navigator.pop(context); // Tutup loading dialog
+      Navigator.pop(context);
       if (e.isNetworkError) {
         await _autoSaveDraftOnOffline();
       } else {
@@ -1146,16 +1105,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       return;
     } catch (e) {
       if (mounted) {
-        Navigator.pop(context); // Tutup loading dialog
+        Navigator.pop(context);
         _showErrorSnackBar(e.toString());
       }
       return;
     }
 
     if (!mounted) return;
-    Navigator.pop(context); // Tutup loading dialog
+    Navigator.pop(context);
 
-    // Jika laporan berasal dari draft, hapus draft + salinan media lokalnya
     if (widget.initialDraft != null) {
       await _draftRepo.completeUploadedDraft(
         widget.initialDraft!.id,
@@ -1245,8 +1203,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Menyimpan laporan otomatis ke draft lokal saat offline dan menampilkan
-  /// pesan mengambang (FR-C2).
   Future<void> _autoSaveDraftOnOffline() async {
     await _saveCurrentAsDraft();
     if (!mounted) return;
@@ -1292,7 +1248,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       );
   }
 
-  /// Menampilkan dialog konfirmasi sebelum menyimpan laporan ke Draft lokal.
   Future<void> _confirmAndSaveDraft() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1404,7 +1359,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     }
   }
 
-  /// Menyimpan status inputan saat ini ke [DraftRepository] (FR-C2 & FR-C3).
   Future<void> _saveCurrentAsDraft() async {
     final draftId = widget.initialDraft?.id ??
         'draft-${DateTime.now().millisecondsSinceEpoch}';
@@ -1427,7 +1381,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     await _draftRepo.saveDraft(draft);
   }
 
-  /// Menampilkan dialog konfirmasi saat tombol Back ditekan dan ada draf/media belum disimpan.
   Future<bool> _showDiscardConfirmationDialog() async {
     final result = await showDialog<String>(
       context: context,
@@ -1540,7 +1493,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       setState(() {
         _allowPopWithoutPrompt = true;
       });
-      return true; // Keluar tanpa simpan
+      return true;
     } else if (result == 'draft') {
       await _saveCurrentAsDraft();
       if (!mounted) return true;
@@ -1571,9 +1524,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           ),
         );
       }
-      return true; // Keluar setelah simpan draft
+      return true;
     }
-    return false; // Tetap di halaman
+    return false;
   }
 
   @override
@@ -1606,11 +1559,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 1. Preview Media (Default: 2 pilihan Kamera & Galeri)
+
                 _lockable(_buildMediaSection(context, isDark)),
                 const SizedBox(height: AppSpacing.lg),
 
-                // 2. Pencatatan GPS Otomatis
                 _buildGpsCard(context, isDark),
                 if (_isFormLocked) ...[
                   const SizedBox(height: AppSpacing.md),
@@ -1618,19 +1570,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 ],
                 const SizedBox(height: AppSpacing.xl),
 
-                // 3. Pilihan Kategori Isu (dengan garis tepi tegas & ikon native)
                 _lockable(_buildCategorySelector(context, isDark)),
                 const SizedBox(height: AppSpacing.xl),
 
-                // 4. Input Judul Laporan (rapi single-border)
                 _lockable(_buildTitleInput(context, isDark)),
                 const SizedBox(height: AppSpacing.lg),
 
-                // 5. Input Keterangan Laporan (rapi single-border)
                 _lockable(_buildDescriptionInput(context, isDark)),
                 const SizedBox(height: AppSpacing.xxl),
 
-                // 6. Tombol Aksi Bawah
                 _lockable(_buildActionButtons(context, isDark)),
                 const SizedBox(height: AppSpacing.xxl),
               ],
@@ -1793,12 +1741,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Section Media:
-  /// - Default: Wadah 2 pilihan (Kamera & Galeri) dengan batas file & durasi di bawah teks
-  /// - Terlampir: Preview foto/video dengan label dinamis ("1 Foto Terlampir" / "1 Video Terlampir")
   Widget _buildMediaSection(BuildContext context, bool isDark) {
     if (_mediaFiles.isEmpty) {
-      // Default: Belum ada media, tampilkan wadah 2 pilihan (Kamera & Galeri)
+
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
@@ -1837,7 +1782,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
             ),
             const SizedBox(height: 4),
-            // Batas ukuran & durasi tepat di bawah teks
+
             Text(
               MediaRules.summary,
               textAlign: TextAlign.center,
@@ -1848,7 +1793,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            // 2 pilihan aksi utama: Kamera & Galeri (dengan tinggi terdefinisi dan teks centered)
+
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -1870,7 +1815,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       );
     }
 
-    // Media Terlampir: pratinjau media aktif + strip thumbnail semua media
     final activeIndex = _activeMediaIndex.clamp(0, _mediaFiles.length - 1);
     final activeFile = _mediaFiles[activeIndex];
     final activeIsVideo = isVideoMedia(activeFile.path);
@@ -1907,7 +1851,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Preview Konten Media
+
             if (!activeIsVideo)
               kIsWeb
                   ? Image.network(
@@ -1965,7 +1909,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 ),
               ),
 
-            // Top Badge Pill (teks berubah dinamis sesuai foto atau video)
             Positioned(
               top: 12,
               left: 0,
@@ -2015,7 +1958,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
             ),
 
-            // Bottom action buttons: tambah via Kamera / Galeri, hapus media aktif
             Positioned(
               bottom: 12,
               left: 12,
@@ -2080,7 +2022,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Strip thumbnail semua media + petak "Tambah" bila slot masih ada.
   Widget _buildMediaThumbnailStrip(int activeIndex) {
     final canAddMore = _mediaFiles.length < MediaRules.maxMediaPerReport;
     return SizedBox(
@@ -2155,7 +2096,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Menonaktifkan & meredupkan bagian form saat [_isFormLocked].
   Widget _lockable(Widget child) {
     final locked = _isFormLocked;
     return IgnorePointer(
@@ -2168,7 +2108,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Pesan tetap di bawah kartu GPS selama form terkunci.
   Widget _buildOutsideCampusNotice(BuildContext context, bool isDark) {
     final isFakeGps = _gpsStatus == GpsLockStatus.fakeGpsDetected;
     return Container(
@@ -2216,7 +2155,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Tombol pill pemilihan awal (Kamera & Galeri) dengan penataan teks centered presisi.
   Widget _buildActionPickerPill({
     required IconData icon,
     required String label,
@@ -2304,10 +2242,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Card pencatatan lokasi GPS otomatis dengan border rapi.
-  /// Card pencatatan lokasi GPS nyata dengan status dinamis & interaktif.
   Widget _buildGpsCard(BuildContext context, bool isDark) {
-    // ── 0. Tampilan ketika Fake GPS / Mock Location Terdeteksi ───────────────
+
     if (_gpsStatus == GpsLockStatus.fakeGpsDetected) {
       return Container(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -2398,7 +2334,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       );
     }
 
-    // ── 1. Tampilan ketika GPS Mati (Service Disabled) ───────────────────────
     if (_gpsStatus == GpsLockStatus.serviceDisabled) {
       return Container(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -2511,7 +2446,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       );
     }
 
-    // ── 2. Tampilan Izin Ditolak (Permission Denied) ──────────────────────────
     if (_gpsStatus == GpsLockStatus.permissionDenied ||
         _gpsStatus == GpsLockStatus.permissionDeniedForever) {
       return Container(
@@ -2626,7 +2560,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       );
     }
 
-    // ── 3. Tampilan Sedang Mengunci Lokasi (Locating / Loading) ──────────────
     if (_gpsStatus == GpsLockStatus.locating || _gpsStatus == GpsLockStatus.initial) {
       return Container(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -2695,7 +2628,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       );
     }
 
-    // ── 4. Tampilan Berhasil Terkunci (Locked) / Default ──────────────────────
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
@@ -2879,7 +2811,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Pilihan kategori isu dengan garis tepi (border) tegas & ikon profesional.
   Widget _buildCategorySelector(BuildContext context, bool isDark) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2910,7 +2841,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         const SizedBox(height: 12),
         Row(
           children: [
-            // Card 1: Kondisi Kampus
+
             Expanded(
               child: _buildCategoryCard(
                 context: context,
@@ -2925,7 +2856,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            // Card 2: Informasi Penting
+
             Expanded(
               child: _buildCategoryCard(
                 context: context,
@@ -2945,7 +2876,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Card kategori tunggal dengan garis tepi tegas (border outline).
   Widget _buildCategoryCard({
     required BuildContext context,
     required String title,
@@ -3054,7 +2984,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Input judul laporan rapi dengan single-border outline.
   Widget _buildTitleInput(BuildContext context, bool isDark) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3107,7 +3036,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Input keterangan laporan (deskripsi) rapi dengan single-border outline.
   Widget _buildDescriptionInput(BuildContext context, bool isDark) {
     final currentLength = _descriptionController.text.length;
 
@@ -3183,7 +3111,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  /// Tombol aksi bawah dengan penataan tinggi 50px dan teks centered presisi.
   Widget _buildActionButtons(BuildContext context, bool isDark) {
     return Column(
       children: [

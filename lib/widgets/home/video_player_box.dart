@@ -7,12 +7,9 @@ import 'package:video_player/video_player.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/home_colors.dart';
 
-/// Observer navigasi global agar setiap [VideoPlayerBox] otomatis pause
-/// saat pengguna berpindah ke halaman lain (mis. membuka Detail Laporan).
 final RouteObserver<ModalRoute<void>> videoRouteObserver =
     RouteObserver<ModalRoute<void>>();
 
-/// Helper untuk mengecek apakah path/URL merupakan file video.
 bool isVideoMedia(String? path) {
   if (path == null || path.isEmpty) return false;
   final lower = path.toLowerCase();
@@ -25,8 +22,6 @@ bool isVideoMedia(String? path) {
       lower.contains('video');
 }
 
-/// Widget pemutar video interaktif dengan tombol Play/Pause,
-/// progress bar waktu, dan penanganan lokal/network yang andal.
 class VideoPlayerBox extends StatefulWidget {
   const VideoPlayerBox({
     super.key,
@@ -36,16 +31,12 @@ class VideoPlayerBox extends StatefulWidget {
     this.fit = BoxFit.cover,
   });
 
-  /// URL atau file path video lokal.
   final String videoUrl;
 
-  /// Tinggi opsional dari wadah video.
   final double? height;
 
-  /// Rasio aspek opsional (default 16/9 jika null).
   final double? aspectRatio;
 
-  /// Mode penyesuaian frame video agar tidak gepeng (default [BoxFit.cover]).
   final BoxFit fit;
 
   @override
@@ -54,7 +45,7 @@ class VideoPlayerBox extends StatefulWidget {
 
 class _VideoPlayerBoxState extends State<VideoPlayerBox>
     with WidgetsBindingObserver, RouteAware {
-  /// Menjamin hanya 1 video yang berputar pada satu waktu di seluruh layar.
+
   static VideoPlayerController? _currentlyPlaying;
 
   VideoPlayerController? _controller;
@@ -85,7 +76,7 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox>
 
   @override
   void didPushNext() {
-    // Otomatis jeda video saat pindah ke halaman baru (mis. Detail Laporan).
+
     _pauseIfPlaying();
   }
 
@@ -204,7 +195,7 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox>
         _currentlyPlaying = ctrl;
         ctrl.play();
         _showControls = true;
-        // Sembunyikan kontrol otomatis setelah 2 detik saat memutar
+
         Future.delayed(const Duration(seconds: 2), () {
           if (mounted && _controller == ctrl && ctrl.value.isPlaying) {
             setState(() => _showControls = false);
@@ -265,8 +256,7 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Video player frame dengan FittedBox (BoxFit.cover) agar video 9:16
-          // atau rasio lain di-crop proporsional tanpa pernah gepeng.
+
           Positioned.fill(
             child: ClipRect(
               child: FittedBox(
@@ -281,7 +271,6 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox>
             ),
           ),
 
-          // Badge video di kiri atas
           Positioned(
             top: 10,
             left: 10,
@@ -310,7 +299,6 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox>
             ),
           ),
 
-          // Tombol Play/Pause besar di tengah
           if (_showControls || !isPlaying)
             Center(
               child: GestureDetector(
@@ -341,7 +329,6 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox>
               ),
             ),
 
-          // Kontrol Bar Bawah (Progress bar & Durasi)
           if (_showControls || !isPlaying)
             Positioned(
               left: 0,
@@ -362,7 +349,7 @@ class _VideoPlayerBoxState extends State<VideoPlayerBox>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Video progress scrubber
+
                     VideoProgressIndicator(
                       ctrl,
                       allowScrubbing: true,

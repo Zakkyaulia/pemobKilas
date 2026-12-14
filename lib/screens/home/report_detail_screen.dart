@@ -17,15 +17,12 @@ import '../report/edit_report_screen.dart';
 import 'data/report_repository.dart';
 import 'models/report_model.dart';
 
-/// Screen detail untuk melihat laporan secara penuh tanpa terpotong,
-/// dengan kotak informasi lokasi (nama + koordinat GPS) dan aksi interaktif.
 class ReportDetailScreen extends StatefulWidget {
   const ReportDetailScreen({
     super.key,
     required this.report,
   });
 
-  /// Data model laporan yang dikirim dari screen sebelumnya.
   final ReportModel report;
 
   @override
@@ -42,7 +39,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   }
 
   void _handleUpvote(bool isUpvoted, int count) {
-    // 2. State: Update status dan jumlah vote setelah lolos validasi cooldown
+
     final updated = _report.copyWith(
       isUpvoted: isUpvoted,
       upvoteCount: count,
@@ -61,7 +58,6 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
       );
     }
 
-    // 4. Feedback Sukses: SnackBar konfirmasi vote ditambahkan / ditarik
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -98,9 +94,6 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
       );
   }
 
-  /// 3. Validation & 4. Feedback (Rejection):
-  /// Ditampilkan ketika user men-tap upvote berturut-turut dalam jeda < 2 detik.
-  /// Aksi ditolak (state tidak berubah), dan pesan peringatan halus ditampilkan.
   void _handleUpvoteCooldown() {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -247,7 +240,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        // 5. Navigation / Result: Kembalikan _report yang sudah terupdate ke screen sebelumnya
+
         Navigator.pop(context, _report);
       },
       child: Scaffold(
@@ -301,11 +294,10 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header Laporan: Pengirim + Waktu + Badge Status
+
               _buildHeader(),
               const SizedBox(height: 16),
 
-              // Kotak Informasi Lokasi Khusus (Nama Lokasi + Koordinat GPS)
               if (_report.locationName != null) ...[
                 _LocationCard(
                   locationName: _report.locationName!,
@@ -314,7 +306,6 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                 const SizedBox(height: 16),
               ],
 
-              // Konten Laporan Konsisten (Judul, Deskripsi Lengkap, Gambar)
               if (_report.title != null) ...[
                 Text(
                   _report.title!,
@@ -337,7 +328,6 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                 ),
               ],
 
-              // Media Bukti Laporan (Foto atau Video)
               if (_report.media.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 ReportMediaGallery(
@@ -352,7 +342,6 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
               Divider(height: 1, thickness: 1, color: AppPalette.divider(context)),
               const SizedBox(height: 16),
 
-              // Baris Interaksi (Upvote, Bookmark, Share)
               ReportCardFooter(
                 upvoteCount: _report.upvoteCount,
                 isUpvoted: _report.isUpvoted,
@@ -372,7 +361,6 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
     );
   }
 
-  /// Header detail: menampilkan nama pengirim dan hanya jam/waktu di bawah nama agar bersih.
   ReportCardHeader _buildHeader() {
     final currentUser = UserProfileRepository.instance.currentUser;
     final isCurrentUser = _report.authorName == currentUser.nama ||
@@ -414,7 +402,6 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   }
 }
 
-/// Kotak tampilan lokasi khusus dengan icon pin melingkar, nama lokasi, dan koordinat GPS.
 class _LocationCard extends StatelessWidget {
   const _LocationCard({
     required this.locationName,
@@ -440,7 +427,7 @@ class _LocationCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // Circular location icon container
+
           Container(
             width: 40,
             height: 40,
@@ -455,7 +442,7 @@ class _LocationCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          // Location text info
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -6,7 +6,6 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/home_colors.dart';
 
-/// Riwayat pencarian terakhir: ketuk untuk mencari lagi, × untuk menghapus.
 class SearchHistorySection extends StatelessWidget {
   const SearchHistorySection({
     super.key,

@@ -57,7 +57,6 @@ void main() {
       expect(loaded.map((r) => r.id).toList(), ['r-1', 'r-2']);
       expect(loaded.every((r) => r.isBookmarked), isTrue);
 
-      // Isolasi antar akun: user-2 tidak melihat cache milik user-1.
       currentUserId = 'user-2';
       expect(await dao.load(), isEmpty);
     });

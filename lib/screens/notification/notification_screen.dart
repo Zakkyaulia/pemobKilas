@@ -14,20 +14,10 @@ import '../profile/data/user_profile_repository.dart';
 import 'data/notification_repository.dart';
 import 'models/notification_model.dart';
 
-/// Header bar height konsisten dengan layar lain (64px).
 const double _kBarHeight = 64.0;
 
-/// Blur sigma backdrop glass, identik dengan HomeAppBar.
 const double _kBlurSigma = 24.0;
 
-/// Halaman Pusat Notifikasi KILAS (FR-C1).
-///
-/// Menampilkan daftar riwayat notifikasi pengguna dari backend REST API:
-/// - Badge jumlah notifikasi belum dibaca di header & navigasi
-/// - Saklar "Pengingat Harian (Belum Melapor Hari Ini)" tersinkron ke backend
-/// - Filter: Semua, Upvote / Milestone, dan Pengingat
-/// - Tandai satu atau semua dibaca + navigasi ke detail laporan
-/// - Hapus satu notifikasi (swipe atau tombol hapus) & hapus semua dengan konfirmasi
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
 
@@ -36,7 +26,7 @@ class NotificationScreen extends StatefulWidget {
 }
 
 class _NotificationScreenState extends State<NotificationScreen> {
-  /// Filter yang sedang aktif. Null berarti tampilkan semua.
+
   NotifType? _activeFilter;
 
   @override
@@ -52,7 +42,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
     return all.where((n) => n.type == _activeFilter).toList();
   }
 
-  /// Grouping: hari ini / kemarin / lebih lama.
   Map<String, List<NotificationItem>> _groupItems(List<NotificationItem> items) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -144,7 +133,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
       backgroundColor: AppPalette.canvas(context),
       body: Stack(
         children: [
-          // ── Konten scroll ───────────────────────────────────────────
+
           ListenableBuilder(
             listenable: Listenable.merge([
               NotificationRepository.instance,
@@ -166,12 +155,11 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     parent: BouncingScrollPhysics(),
                   ),
                   slivers: [
-                    // Spacer untuk header
+
                     SliverToBoxAdapter(
                       child: SizedBox(height: headerHeight + AppSpacing.md),
                     ),
 
-                    // Saklar Pengingat Harian (FR-C1)
                     SliverToBoxAdapter(
                       child: _DailyReminderCard(
                         enabled: reminderEnabled,
@@ -183,7 +171,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
                       child: SizedBox(height: AppSpacing.md),
                     ),
 
-                    // Filter chips
                     SliverToBoxAdapter(
                       child: _FilterChips(
                         activeFilter: _activeFilter,
@@ -193,7 +180,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
                     const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.sm)),
 
-                    // Loading indikator saat daftar masih kosong
                     if (repo.isLoading && repo.items.isEmpty)
                       const SliverFillRemaining(
                         hasScrollBody: false,
@@ -239,7 +225,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
             },
           ),
 
-          // ── Frosted glass header ─────────────────────────────────────
           Positioned(
             top: 0,
             left: 0,
@@ -253,10 +238,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
     );
   }
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Saklar Pengingat Harian
-// ════════════════════════════════════════════════════════════════════════════
 
 class _DailyReminderCard extends StatelessWidget {
   const _DailyReminderCard({
@@ -328,10 +309,6 @@ class _DailyReminderCard extends StatelessWidget {
   }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// App Bar
-// ════════════════════════════════════════════════════════════════════════════
-
 class _NotifAppBar extends StatelessWidget {
   const _NotifAppBar({required this.onClearAll});
 
@@ -358,7 +335,7 @@ class _NotifAppBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: Row(
                 children: [
-                  // Ikon notif dengan badge angka unread
+
                   ListenableBuilder(
                     listenable: NotificationRepository.instance,
                     builder: (context, _) {
@@ -413,7 +390,7 @@ class _NotifAppBar extends StatelessWidget {
                     },
                   ),
                   const SizedBox(width: AppSpacing.md),
-                  // Title + subtitle
+
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -451,7 +428,7 @@ class _NotifAppBar extends StatelessWidget {
                       ],
                     ),
                   ),
-                  // Aksi: tandai semua dibaca
+
                   ListenableBuilder(
                     listenable: NotificationRepository.instance,
                     builder: (context, _) {
@@ -468,7 +445,7 @@ class _NotifAppBar extends StatelessWidget {
                       );
                     },
                   ),
-                  // Aksi: hapus semua
+
                   ListenableBuilder(
                     listenable: NotificationRepository.instance,
                     builder: (context, _) {
@@ -495,10 +472,6 @@ class _NotifAppBar extends StatelessWidget {
     );
   }
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Filter Chips
-// ════════════════════════════════════════════════════════════════════════════
 
 class _FilterChips extends StatelessWidget {
   const _FilterChips({
@@ -575,10 +548,6 @@ class _FilterChips extends StatelessWidget {
   }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Group Header
-// ════════════════════════════════════════════════════════════════════════════
-
 class _GroupHeader extends StatelessWidget {
   const _GroupHeader({required this.label});
 
@@ -615,10 +584,6 @@ class _GroupHeader extends StatelessWidget {
   }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Dismissible Notification Tile
-// ════════════════════════════════════════════════════════════════════════════
-
 class _DismissibleNotifTile extends StatelessWidget {
   const _DismissibleNotifTile({
     required this.item,
@@ -648,7 +613,6 @@ class _DismissibleNotifTile extends StatelessWidget {
   }
 }
 
-/// Background merah yang muncul saat swipe dismiss.
 class _DismissBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -677,10 +641,6 @@ class _DismissBackground extends StatelessWidget {
     );
   }
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Notification Tile
-// ════════════════════════════════════════════════════════════════════════════
 
 class _NotifTile extends StatelessWidget {
   const _NotifTile({
@@ -721,7 +681,7 @@ class _NotifTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Ikon kategori ──────────────────────────────────────
+
               Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -760,12 +720,11 @@ class _NotifTile extends StatelessWidget {
 
               const SizedBox(width: AppSpacing.md),
 
-              // ── Konten teks ────────────────────────────────────────
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Baris pertama: kategori chip + timestamp + tombol hapus
+
                     Row(
                       children: [
                         Container(
@@ -816,7 +775,6 @@ class _NotifTile extends StatelessWidget {
 
                     const SizedBox(height: AppSpacing.xs),
 
-                    // Judul
                     Text(
                       item.title,
                       style: HomeTextStyles.labelLg.copyWith(
@@ -829,7 +787,6 @@ class _NotifTile extends StatelessWidget {
 
                     const SizedBox(height: 2),
 
-                    // Deskripsi
                     Text(
                       item.body,
                       style: HomeTextStyles.bodySm.copyWith(
@@ -840,7 +797,6 @@ class _NotifTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
 
-                    // Garis aksen bawah jika ada reportId
                     if (item.reportId != null && item.reportId!.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.xs),
                       Row(
@@ -871,10 +827,6 @@ class _NotifTile extends StatelessWidget {
     );
   }
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Empty State
-// ════════════════════════════════════════════════════════════════════════════
 
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.isFiltered, this.errorMessage});
@@ -933,10 +885,6 @@ class _EmptyState extends StatelessWidget {
     );
   }
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// Clear All Bottom Sheet
-// ════════════════════════════════════════════════════════════════════════════
 
 class _ClearAllSheet extends StatelessWidget {
   const _ClearAllSheet({required this.onConfirm});

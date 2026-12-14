@@ -6,7 +6,6 @@ import '../../home/data/report_repository.dart';
 import '../../home/models/report_model.dart';
 import '../data/user_profile_repository.dart';
 
-/// Pilihan filter periode statistik pribadi (FR-17).
 enum StatsPeriod {
   semuaWaktu('semua'),
   bulanIni('bulan'),
@@ -14,13 +13,11 @@ enum StatsPeriod {
 
   const StatsPeriod(this.apiKey);
 
-  /// Nilai parameter `period` pada `GET /api/users/me/stats`.
   final String apiKey;
 }
 
 typedef _Trend = ({String unit, List<String> labels, List<int> values});
 
-/// State Dashboard "Kontribusi Saya" (FR-B6).
 class PersonalStatsViewModel extends ChangeNotifier {
   PersonalStatsViewModel({
     UserProfileRepository? profiles,
@@ -44,21 +41,14 @@ class PersonalStatsViewModel extends ChangeNotifier {
 
   String get username => _profiles.profile.username.replaceAll('@', '');
 
-  /// Command anti-double-tap untuk memuat ulang statistik periode aktif.
   late final Command0<PersonalStatsData?> refreshCommand =
       Command0<PersonalStatsData?>(_loadStatsResult);
 
   bool get isLoading =>
       _pending > 0 || refreshCommand.running || _profiles.isLoadingStats;
 
-  /// Pesan gagal; null selama masih memuat.
   String? get error => isLoading ? null : _profiles.statsError;
 
-  /// Statistik [period], atau null selama server belum pernah memberi data.
-  ///
-  /// Jika periode ini belum termuat tetapi daftar laporan sendiri sudah ada
-  /// dari server, angkanya dihitung sementara dari daftar itu. Feed Timeline
-  /// tidak dipakai karena hanya berisi sebagian laporan.
   PersonalStatsData? get stats {
     final loaded = _profiles.statsForPeriod(_period.apiKey);
     if (loaded != null) return loaded;
@@ -66,7 +56,6 @@ class PersonalStatsViewModel extends ChangeNotifier {
     return _estimateFrom(_profiles.myReports, DateTime.now());
   }
 
-  /// Angka yang tampil masih hitungan sementara karena pembaruan gagal.
   bool get isStale =>
       error != null && _profiles.statsForPeriod(_period.apiKey) == null;
 
@@ -96,7 +85,6 @@ class PersonalStatsViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Memuat ulang saat ada laporan yang dibuat, diubah, dihapus, atau di-upvote.
   void _onReportsChanged() {
     if (_revision == _reports.contentRevision) return;
     _revision = _reports.contentRevision;
@@ -111,8 +99,6 @@ class PersonalStatsViewModel extends ChangeNotifier {
     _reports.removeListener(_onReportsChanged);
     super.dispose();
   }
-
-  // ── Hitungan sementara ───────────────────────────────────────────────────
 
   PersonalStatsData _estimateFrom(List<ReportModel> reports, DateTime now) {
     final inPeriod = reports
@@ -151,8 +137,6 @@ class PersonalStatsViewModel extends ChangeNotifier {
     );
   }
 
-  /// Minggu dan bulan memakai kalender berjalan. Laporan tanpa tanggal selalu
-  /// diikutsertakan.
   bool _isInPeriod(ReportModel r, StatsPeriod period, DateTime now) {
     if (r.createdAt == null) return true;
     final d = r.createdAt!;
@@ -196,13 +180,12 @@ class PersonalStatsViewModel extends ChangeNotifier {
     'Des',
   ];
 
-  /// Menyusun titik grafik upvote: per hari, per tanggal, atau per bulan (2-12).
   _Trend _buildTrend({
     required StatsPeriod period,
     required List<ReportModel> filteredReports,
     required DateTime now,
   }) {
-    // 'YYYY-MM-DD' -> total upvote laporan yang dibuat pada tanggal itu
+
     final Map<String, int> dailyUpvotes = {};
     for (final r in filteredReports) {
       final d = r.createdAt ?? now;
@@ -217,7 +200,7 @@ class PersonalStatsViewModel extends ChangeNotifier {
 
     switch (period) {
       case StatsPeriod.mingguIni:
-        // Rentang Senin (hari 1) s/d Minggu (hari 7) minggu kalender berjalan
+
         final startOfWeek = today.subtract(Duration(days: now.weekday - 1));
         final values = List<int>.filled(7, 0);
         for (var i = 0; i < 7; i++) {
@@ -235,7 +218,7 @@ class PersonalStatsViewModel extends ChangeNotifier {
         );
 
       case StatsPeriod.bulanIni:
-        // Bulan kalender berjalan per tanggal (1 s/d 28/29/30/31 sesuai bulan berjalan)
+
         final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
         final values = List<int>.filled(daysInMonth, 0);
 

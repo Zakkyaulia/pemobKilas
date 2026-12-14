@@ -24,14 +24,6 @@ typedef DraftReminderDemoFn = Future<bool> Function({
   required Duration delay,
 });
 
-/// Layanan pengingat lokal terjadwal untuk draft yang belum terunggah (FR-C6).
-///
-/// - Memantau perubahan daftar draft di [DraftRepository]
-/// - Menjadwalkan notifikasi lokal apabila masih ada draft berstatus
-///   [DraftStatus.menunggu] atau [DraftStatus.gagal]
-/// - Membatalkan pengingat otomatis saat seluruh draft terunggah/dihapus
-///   atau ketika pengguna logout
-/// - Menyimpan preferensi aktif/nonaktif pengingat draft di [SharedPreferences]
 class DraftReminderService extends ChangeNotifier {
   DraftReminderService._({
     DraftRepository? draftRepository,
@@ -136,7 +128,6 @@ class DraftReminderService extends ChangeNotifier {
     unawaited(syncSchedule());
   }
 
-  /// Mengaktifkan atau menonaktifkan pengingat lokal terjadwal untuk draft (FR-C6).
   Future<void> setEnabled(bool value) async {
     if (_enabled == value) return;
     _enabled = value;
@@ -148,7 +139,6 @@ class DraftReminderService extends ChangeNotifier {
     await syncSchedule();
   }
 
-  /// Menyelaraskan jadwal notifikasi lokal dengan status draft user aktif saat ini.
   Future<void> syncSchedule() {
     _pendingChain = _pendingChain.then((_) => _applySchedule()).catchError((_) {});
     return _pendingChain;
@@ -205,7 +195,6 @@ class DraftReminderService extends ChangeNotifier {
     return (title: title, body: body);
   }
 
-  /// Memicu notifikasi lokal pengingat draft untuk keperluan demo di Menu Testing.
   Future<bool> triggerDemoReminder({Duration delay = Duration.zero}) async {
     await _draftRepo.init();
     final pendingDrafts = _draftRepo.drafts

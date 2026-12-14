@@ -3,60 +3,45 @@ import 'package:flutter/material.dart';
 import '../../../../utils/time_utils.dart';
 import '../../../theme/home_colors.dart';
 
-/// Type of card in the home feed.
 enum CardType {
-  /// Standard user-submitted incident report with optional image.
+
   report,
 
-  /// Official administrative announcement with a content box.
   official,
 }
 
-/// Visual variant of the [StatusBadge] indicator.
 enum BadgeVariant {
-  /// Small coloured dot (e.g. "Kondisi Kampus").
+
   dot,
 
-  /// Material icon (e.g. "Informasi Penting" with campaign icon).
   icon,
 }
 
-/// Standard categories for reports in KILAS.
 abstract final class ReportCategories {
-  /// Category label for campus condition issues ("Kondisi Kampus").
+
   static const String kondisiKampus = 'Kondisi Kampus';
 
-  /// Category label for important announcements/info ("Informasi Penting").
   static const String informasiPenting = 'Informasi Penting';
 
-  /// Label lama yang mungkin masih tersimpan di data lokal (SharedPreferences).
   static const String _legacyInfoPenting = 'Info Penting';
 
-  /// Helper to check if a badge label matches "Informasi Penting".
   static bool isImportantInfo(String? label) {
     return label == informasiPenting || label == _legacyInfoPenting;
   }
 
-  /// Menyeragamkan label lama ("Info Penting") ke istilah resmi.
   static String normalize(String label) =>
       label == _legacyInfoPenting ? informasiPenting : label;
 
-  /// Helper to check if a badge label matches "Kondisi Kampus".
   static bool isCampusCondition(String? label) {
     return label == kondisiKampus;
   }
 }
 
-/// Lightweight UI model representing a single feed item.
-///
-/// Rendered by the [ReportCard] widget.
-/// All colour and icon values are Flutter types so this is
-/// strictly a presentation-layer model.
 class ReportModel {
   const ReportModel({
     required this.id,
     required this.cardType,
-    // ── Author ──────────────────────────────────────────────
+
     required this.authorName,
     this.userId,
     this.authorUsername,
@@ -65,7 +50,7 @@ class ReportModel {
     this.authorAvatarUrl,
     required this.avatarBgColor,
     required this.avatarFgColor,
-    // ── Meta ────────────────────────────────────────────────
+
     required this.metaIcon,
     required this.metaIconColor,
     required this.metaText,
@@ -74,14 +59,14 @@ class ReportModel {
     this.timestamp,
     this.createdAt,
     this.editedAt,
-    // ── Badge ───────────────────────────────────────────────
+
     required this.badgeLabel,
     required this.badgeVariant,
     this.badgeDotColor,
     this.badgeIcon,
     required this.badgeBgColor,
     required this.badgeTextColor,
-    // ── Content (report) ────────────────────────────────────
+
     this.title,
     this.description,
     this.imageUrl,
@@ -89,11 +74,11 @@ class ReportModel {
     this.imageHeight,
     this.aspectRatio,
     this.imageSemanticLabel,
-    // ── Content (official) ──────────────────────────────────
+
     this.contentIcon,
     this.contentTitle,
     this.contentDescription,
-    // ── Interaction ─────────────────────────────────────────
+
     required this.upvoteCount,
     this.isUpvoted = false,
     this.isBookmarked = false,
@@ -102,7 +87,6 @@ class ReportModel {
   final String id;
   final CardType cardType;
 
-  // Author
   final String authorName;
   final String? userId;
   final String? authorUsername;
@@ -112,7 +96,6 @@ class ReportModel {
   final Color avatarBgColor;
   final Color avatarFgColor;
 
-  // Meta row & Timestamp (FR-A2)
   final IconData metaIcon;
   final Color metaIconColor;
   final String metaText;
@@ -122,7 +105,6 @@ class ReportModel {
   final DateTime? createdAt;
   final DateTime? editedAt;
 
-  // Badge
   final String badgeLabel;
   final BadgeVariant badgeVariant;
   final Color? badgeDotColor;
@@ -130,51 +112,39 @@ class ReportModel {
   final Color badgeBgColor;
   final Color badgeTextColor;
 
-  // Content — report variant
   final String? title;
   final String? description;
 
-  /// Media sampul (media pertama). Dipakai thumbnail di seluruh aplikasi.
   final String? imageUrl;
 
-  /// Seluruh media laporan (1–5, maks. 1 video), urut sesuai `sort_order`.
-  /// Kosong untuk data lama yang hanya punya [imageUrl].
   final List<String> mediaUrls;
   final double? imageHeight;
   final double? aspectRatio;
   final String? imageSemanticLabel;
 
-  // Content — official variant
   final IconData? contentIcon;
   final String? contentTitle;
   final String? contentDescription;
 
-  // Interaction
   final int upvoteCount;
   final bool isUpvoted;
   final bool isBookmarked;
 
-  /// Daftar media efektif: [mediaUrls] bila ada, jika tidak [imageUrl].
   List<String> get media => mediaUrls.isNotEmpty
       ? mediaUrls
       : (imageUrl != null && imageUrl!.isNotEmpty ? [imageUrl!] : const []);
 
-  /// Apakah laporan ini pernah diedit (FR-A2 penanda "diedit").
   bool get isEdited => editedAt != null;
 
-  /// Apakah laporan masih dalam batas 24 jam untuk diedit (FR-A2 batas 24 jam).
   bool get canEdit => TimeUtils.canEdit(createdAt);
 
-  /// Sisa waktu sebelum jendela 24 jam edit berakhir.
   Duration get remainingEditDuration => createdAt != null
       ? TimeUtils.remainingEditDuration(createdAt!)
       : const Duration(hours: 24);
 
-  /// String teks sisa waktu edit yang ramah pengguna.
   String get remainingEditText =>
       createdAt != null ? TimeUtils.formatRemainingTime(createdAt!) : '';
 
-  /// Creates a copy of this [ReportModel] with the given fields replaced with new values.
   ReportModel copyWith({
     String? id,
     CardType? cardType,
@@ -241,7 +211,7 @@ class ReportModel {
       badgeTextColor: badgeTextColor ?? this.badgeTextColor,
       title: title ?? this.title,
       description: description ?? this.description,
-      // Mengganti daftar media otomatis memperbarui sampulnya.
+
       imageUrl:
           imageUrl ??
           (mediaUrls != null
@@ -260,7 +230,6 @@ class ReportModel {
     );
   }
 
-  /// Mengambil bagian nama lokasi saja (tanpa embel-embel waktu).
   String get locationDisplay {
     if (locationName != null && locationName!.isNotEmpty) {
       return locationName!;
@@ -269,7 +238,6 @@ class ReportModel {
     return parts.first.trim();
   }
 
-  /// Waktu relatif murni tanpa penanda '(diedit)'.
   String get rawTimeAgo {
     if (createdAt != null) {
       return TimeUtils.formatTimeAgo(createdAt, isShort: true);
@@ -285,7 +253,6 @@ class ReportModel {
     return 'Baru saja';
   }
 
-  /// Mengambil bagian waktu/timeline upload dinamis dengan penanda '(diedit)' jika berlaku.
   String get timeAgoDisplay {
     if (createdAt != null) {
       final formatted = TimeUtils.formatTimeAgo(createdAt, isShort: true);
@@ -304,7 +271,6 @@ class ReportModel {
     return isEdited && !base.contains('(diedit)') ? '$base • (diedit)' : base;
   }
 
-  /// Mengambil waktu relatif versi lengkap (misal "15 menit yang lalu").
   String get fullTimeAgoDisplay {
     if (createdAt != null) {
       final formatted = TimeUtils.formatTimeAgo(createdAt, isShort: false);
@@ -314,7 +280,6 @@ class ReportModel {
     return isEdited && !base.contains('(diedit)') ? '$base • (diedit)' : base;
   }
 
-  /// Membuat [ReportModel] dari Map/SQLite/JSON.
   factory ReportModel.fromMap(Map<String, dynamic> map) {
     final cTypeStr = (map['card_type'] ?? map['cardType'] ?? 'report')
         .toString();
@@ -322,8 +287,6 @@ class ReportModel {
         ? CardType.official
         : CardType.report;
 
-    // Tampilan badge diturunkan dari kategori (server mengirim `category`
-    // = kondisi_kampus / informasi_penting), sama dengan saat membuat laporan.
     final rawCategory = (map['category'] ?? '').toString();
     final badgeLabel = rawCategory == 'informasi_penting'
         ? ReportCategories.informasiPenting
@@ -343,7 +306,6 @@ class ReportModel {
       return DateTime.tryParse(val.toString());
     }
 
-    // API: "media": [{ "url": ..., "type": ..., "sort_order": n }] atau list string.
     final rawMedia = map['media'];
     final mediaFromMap = <String>[
       if (rawMedia is List)
@@ -403,11 +365,9 @@ class ReportModel {
     );
   }
 
-  /// Membuat [ReportModel] dari format JSON (alias untuk [fromMap]).
   factory ReportModel.fromJson(Map<String, dynamic> json) =>
       ReportModel.fromMap(json);
 
-  /// Mengonversi [ReportModel] menjadi format Map (untuk SQLite atau manipulasi objek).
   Map<String, dynamic> toMap() {
     return {
       'id': id,
@@ -437,6 +397,5 @@ class ReportModel {
     };
   }
 
-  /// Mengonversi [ReportModel] menjadi format Map/JSON untuk dikirim ke API backend (alias [toMap]).
   Map<String, dynamic> toJson() => toMap();
 }

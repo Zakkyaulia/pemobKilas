@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../theme/home_colors.dart';
 
-/// Gambar kecil laporan dari URL, aset, atau berkas lokal.
-/// Ikon kategori ditampilkan jika gambarnya gagal dimuat.
 class ReportThumbnail extends StatelessWidget {
   const ReportThumbnail({
     super.key,
@@ -15,7 +13,6 @@ class ReportThumbnail extends StatelessWidget {
 
   final String source;
 
-  /// Laporan berkategori "Kondisi Kampus"; menentukan ikon pengganti.
   final bool isCondition;
 
   @override

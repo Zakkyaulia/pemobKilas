@@ -2,15 +2,12 @@ import 'dart:convert';
 
 import '../../../widgets/home/video_player_box.dart';
 
-/// Status unggah draft laporan (FR-C2).
 enum DraftStatus {
-  /// Belum diunggah; menunggu dikirim (manual atau otomatis saat online).
+
   menunggu,
 
-  /// Sedang dikirim ke server.
   mengunggah,
 
-  /// Gagal diunggah; lihat [DraftModel.errorMessage].
   gagal,
 }
 
@@ -38,10 +35,6 @@ extension DraftStatusLabel on DraftStatus {
   }
 }
 
-/// Model data representasi draft laporan KILAS UNAND (FR-C2, FR-C3, FR-C4).
-///
-/// Menyimpan laporan secara offline di perangkat (terisolasi per [userId])
-/// beserta koordinat GPS dan salinan path media lokal sebelum diunggah ke server.
 class DraftModel {
   DraftModel({
     required this.id,
@@ -65,58 +58,41 @@ class DraftModel {
                 .map((p) => isVideoMedia(p) ? 'video' : 'image')
                 .toList(growable: false);
 
-  /// Identitas unik draft (misal: "draft-1718901234567").
   final String id;
 
-  /// ID pemilik draft untuk mengisolasi draft per akun login.
   final String userId;
 
-  /// Judul laporan.
   final String? title;
 
-  /// Deskripsi / caption laporan.
   final String? description;
 
-  /// Kategori isu yang dipilih: 'Kondisi Kampus' atau 'Informasi Penting'.
   final String selectedCategory;
 
-  /// Path berkas media lokal permanen (maks. 5, maks. 1 video).
   final List<String> mediaPaths;
 
-  /// Jenis tiap media ('image' / 'video') sejajar dengan [mediaPaths].
   final List<String> mediaTypes;
 
-  /// Nama lokasi hasil reverse geocoding saat draft disimpan (null jika offline).
   final String? locationName;
 
-  /// Koordinat ringkas GPS (format: "lat, lng").
   final String? coordinates;
 
-  /// Nilai latitude GPS saat draft disimpan.
   final double? latitude;
 
-  /// Nilai longitude GPS saat draft disimpan.
   final double? longitude;
 
-  /// Status unggah draft.
   final DraftStatus status;
 
-  /// Alasan gagal unggah terakhir (bila [status] = gagal).
   final String? errorMessage;
 
-  /// Berapa kali draft sudah dicoba diunggah.
   final int retryCount;
 
-  /// Waktu pembuatan awal draft.
   final DateTime createdAt;
 
-  /// Waktu terakhir draft diubah atau disimpan ulang.
   final DateTime updatedAt;
 
   String get category => selectedCategory;
   String? get caption => description;
 
-  /// Membuat salinan instans draft dengan modifikasi beberapa atribut.
   DraftModel copyWith({
     String? id,
     String? userId,
@@ -162,7 +138,6 @@ class DraftModel {
     );
   }
 
-  /// Menghasilkan representasi judul yang aman ditampilkan di antarmuka pengguna.
   String get displayTitle {
     if (title != null && title!.trim().isNotEmpty) {
       return title!.trim();
@@ -170,7 +145,6 @@ class DraftModel {
     return 'Draft Tanpa Judul';
   }
 
-  /// Menghasilkan representasi cuplikan keterangan untuk card pratinjau.
   String get displayDescription {
     if (description != null && description!.trim().isNotEmpty) {
       return description!.trim();
@@ -178,14 +152,11 @@ class DraftModel {
     return 'Belum ada keterangan laporan.';
   }
 
-  /// Cek apakah draft memiliki lampiran media.
   bool get hasMedia => mediaPaths.isNotEmpty;
 
-  /// Jumlah foto & video terlampir.
   int get videoCount => mediaPaths.where(isVideoMedia).length;
   int get photoCount => mediaPaths.length - videoCount;
 
-  /// Ringkasan lampiran, misal "2 Foto • 1 Video".
   String get mediaSummary {
     final parts = <String>[
       if (photoCount > 0) '$photoCount Foto',
@@ -268,7 +239,6 @@ class DraftModel {
   factory DraftModel.fromJson(Map<String, dynamic> json) =>
       DraftModel.fromMap(json);
 
-  /// Mengonversi [DraftModel] ke baris kolom tabel SQLite `drafts`.
   Map<String, dynamic> toSqlMap() {
     return {
       'id': id,
@@ -290,7 +260,6 @@ class DraftModel {
     };
   }
 
-  /// Membentuk [DraftModel] dari baris tabel SQLite `drafts`.
   factory DraftModel.fromSqlMap(Map<String, dynamic> row) {
     List<String> decodeStringList(dynamic raw) {
       if (raw is List) {

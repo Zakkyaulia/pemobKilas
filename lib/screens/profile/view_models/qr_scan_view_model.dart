@@ -8,7 +8,6 @@ import '../../../utils/result.dart';
 import '../data/campus_user_repository.dart';
 import '../data/campus_users_data.dart';
 
-/// Jenis hasil pemindaian; menentukan ikon dan warna kartu hasil.
 enum QrScanStatus {
   found,
   notKilasQr,
@@ -20,7 +19,6 @@ enum QrScanStatus {
   unreadableImage,
 }
 
-/// Hasil satu kali pemindaian QR yang siap ditampilkan.
 class QrScanResult {
   const QrScanResult(this.status, this.title, this.message, {this.user});
 
@@ -28,12 +26,9 @@ class QrScanResult {
   final String title;
   final String message;
 
-  /// Pemilik QR; hanya terisi jika [status] adalah [QrScanStatus.found].
   final CampusUserItem? user;
 }
 
-/// State tab "Pindai QR" (FR-B5). Username pada QR selalu diperiksa ke server
-/// sebelum Profil Publik dapat dibuka.
 class QrScanViewModel extends ChangeNotifier {
   QrScanViewModel({
     this._users = CampusUserRepository.instance,
@@ -47,11 +42,9 @@ class QrScanViewModel extends ChangeNotifier {
   bool _isProcessing = false;
   QrScanResult? _result;
 
-  /// Command anti-double-tap untuk pemindaian teks QR dari kamera.
   late final Command1<QrScanResult, String> scanTextCommand =
       Command1<QrScanResult, String>(_scanTextResult);
 
-  /// Command anti-double-tap untuk pemindaian gambar QR dari galeri.
   late final Command1<QrScanResult, String> scanImageCommand =
       Command1<QrScanResult, String>(_scanImageResult);
 
@@ -73,11 +66,8 @@ class QrScanViewModel extends ChangeNotifier {
         : Result.error(Exception(res.title));
   }
 
-  /// Memproses teks QR dari kamera.
   Future<QrScanResult> scanText(String raw) => _run(() => _lookup(raw));
 
-  /// Memproses gambar dari galeri. Jika ada beberapa kode QR, yang berisi
-  /// tautan profil KILAS didahulukan.
   Future<QrScanResult> scanImage(String path) => _run(() async {
     try {
       final codes = await _readImage(path);
@@ -113,13 +103,11 @@ class QrScanViewModel extends ChangeNotifier {
     'Gambar belum dapat dibaca. Coba pilih gambar QR yang lebih jelas.',
   );
 
-  /// Dipanggil saat galeri gagal memberikan gambar.
   void reportUnreadableImage() {
     _result = _unreadableImage;
     notifyListeners();
   }
 
-  /// Menutup kartu hasil.
   void clearResult() {
     _result = null;
     notifyListeners();

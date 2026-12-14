@@ -14,8 +14,6 @@ import '../public_profile_screen.dart';
 import '../qr_scanner_screen.dart';
 import '../view_models/qr_scan_view_model.dart';
 
-/// Modal sheet untuk menampilkan QR Profil sendiri ("QR Saya") dan memindai
-/// QR pengguna lain ("Pindai QR") untuk membuka Profil Publik (FR-16 & FR-B5).
 class QrProfileSheet extends StatefulWidget {
   const QrProfileSheet({
     super.key,
@@ -23,10 +21,8 @@ class QrProfileSheet extends StatefulWidget {
     this.skipInitialFetch = false,
   });
 
-  /// Opsional: injeksi [QrScanViewModel] untuk pengujian widget.
   final QrScanViewModel? scanViewModel;
 
-  /// Lewati fetch jaringan profil awal saat pengujian widget terisolasi.
   final bool skipInitialFetch;
 
   static Future<void> show(BuildContext context) {
@@ -466,7 +462,6 @@ class _QrProfileSheetState extends State<QrProfileSheet>
     );
   }
 
-  /// Ikon dan warna kartu untuk setiap jenis hasil pemindaian.
   static (IconData, Color) _styleOf(QrScanStatus status) {
     const success = Color(0xFF10B981);
     const warning = Color(0xFFF59E0B);
@@ -774,7 +769,6 @@ class _QrProfileSheetState extends State<QrProfileSheet>
     if (user != null && context.mounted) _showScannedProfileDialog(context, user);
   }
 
-  /// Alamat gambar yang dipilih dari galeri; null jika batal atau gagal.
   Future<String?> _pickImagePath() async {
     try {
       final file = await ImagePicker().pickImage(
@@ -928,7 +922,7 @@ class _QrProfileSheetState extends State<QrProfileSheet>
                 onPressed: () {
                   final navigator = Navigator.of(context);
                   Navigator.pop(ctx);
-                  navigator.pop(); // tutup sheet QR
+                  navigator.pop();
                   navigator.push(
                     MaterialPageRoute(
                       builder: (context) =>

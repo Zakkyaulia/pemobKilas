@@ -14,17 +14,9 @@ import 'data/draft_repository.dart';
 import 'data/draft_sync_service.dart';
 import 'models/draft_model.dart';
 
-/// Konstanta styling header konsisten dengan HomeScreen & NotificationScreen.
 const double _kBarHeight = 64;
 const double _kBlurSigma = 24;
 
-/// Halaman Draft Laporan KILAS UNAND (FR-C2, FR-C3, FR-C4).
-///
-/// Menampilkan daftar seluruh draf laporan lokal milik user aktif:
-/// - Mengunggah satu draft secara manual ("Unggah Sekarang") atau seluruh antrean ("Unggah Semua")
-/// - Membuka mode edit draft ([CreateReportScreen] dengan `initialDraft`)
-/// - Menghapus draft satuan atau seluruh draft dengan konfirmasi
-/// - Mencegah penghapusan atau pengubahan saat draft sedang berstatus `Mengunggah`
 class DraftScreen extends StatefulWidget {
   const DraftScreen({super.key});
 
@@ -341,7 +333,6 @@ class _DraftScreenState extends State<DraftScreen> {
   }
 }
 
-/// Header frosted glass dengan judul, count, dan tombol Hapus Semua.
 class _DraftAppBar extends StatelessWidget {
   const _DraftAppBar({required this.onClearAll});
 
@@ -448,7 +439,6 @@ class _DraftAppBar extends StatelessWidget {
   }
 }
 
-/// Banner informatif + tombol Unggah Semua.
 class _InfoAndSyncBanner extends StatelessWidget {
   const _InfoAndSyncBanner({
     required this.draftCount,
@@ -539,7 +529,6 @@ class _InfoAndSyncBanner extends StatelessWidget {
   }
 }
 
-/// Kartu tampilan per item draft.
 class _DraftCard extends StatelessWidget {
   const _DraftCard({
     required this.draft,
@@ -587,7 +576,7 @@ class _DraftCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Baris atas: Kategori & Waktu Terakhir Diedit
+
             Row(
               children: [
                 Container(
@@ -741,7 +730,7 @@ class _DraftCard extends StatelessWidget {
             else
               Row(
                 children: [
-                  // Tombol Unggah Sekarang (FR-C2)
+
                   Expanded(
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
@@ -765,7 +754,7 @@ class _DraftCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  // Tombol Edit Draft (FR-C3)
+
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppPalette.textPrimary(context),
@@ -789,7 +778,7 @@ class _DraftCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  // Tombol Hapus Draft (FR-C4)
+
                   IconButton(
                     style: IconButton.styleFrom(
                       backgroundColor:
@@ -816,7 +805,6 @@ class _DraftCard extends StatelessWidget {
   }
 }
 
-/// Chip status unggah draft: Menunggu / Mengunggah / Gagal.
 class _StatusChip extends StatelessWidget {
   const _StatusChip({required this.status});
 
@@ -861,7 +849,6 @@ class _StatusChip extends StatelessWidget {
   }
 }
 
-/// Chip indikator media terlampir pada draft.
 class _MediaChip extends StatelessWidget {
   const _MediaChip({
     required this.summary,
@@ -903,7 +890,6 @@ class _MediaChip extends StatelessWidget {
   }
 }
 
-/// Chip indikator lokasi GPS tersimpan pada draft.
 class _LocationChip extends StatelessWidget {
   const _LocationChip({required this.locationName});
 
@@ -946,7 +932,6 @@ class _LocationChip extends StatelessWidget {
   }
 }
 
-/// Tampilan jika tidak ada draft yang tersimpan (Empty State).
 class _DraftEmptyView extends StatelessWidget {
   const _DraftEmptyView({
     required this.headerHeight,

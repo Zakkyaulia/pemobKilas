@@ -1,4 +1,3 @@
-/// Format QR profil yang didukung aplikasi. URL selalu diperiksa domainnya.
 abstract final class ProfileLink {
   static final _username = RegExp(r'^[a-z0-9_.]{3,30}$');
 
@@ -17,7 +16,7 @@ abstract final class ProfileLink {
 
   static String? usernameFrom(String raw) {
     final value = raw.trim();
-    // Kompatibilitas QR lama berisi username saja.
+
     final bare = normalizeUsername(value);
     if (bare != null) return bare;
     final uri = Uri.tryParse(value);

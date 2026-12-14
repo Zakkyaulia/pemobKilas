@@ -5,7 +5,6 @@ import 'package:http/http.dart' as http;
 import '../config/app_config.dart';
 import 'auth_session_service.dart';
 
-/// Kesalahan dari endpoint Menu Testing, berisi pesan siap tampil.
 class TestingApiException implements Exception {
   const TestingApiException(this.message);
   final String message;
@@ -13,7 +12,6 @@ class TestingApiException implements Exception {
   String toString() => message;
 }
 
-/// Laporan milik pengguna yang bisa dipakai untuk uji milestone upvote.
 class TestReportOption {
   const TestReportOption({
     required this.id,
@@ -33,7 +31,6 @@ class TestReportOption {
       );
 }
 
-/// Status Menu Testing dari backend (GET /api/testing/notifications).
 class NotificationTestStatus {
   const NotificationTestStatus({
     required this.enabled,
@@ -43,13 +40,10 @@ class NotificationTestStatus {
     required this.reports,
   });
 
-  /// `ENABLE_TEST_NOTIFICATIONS=true` di backend.
   final bool enabled;
 
-  /// Backend punya kredensial FCM sehingga push benar-benar dikirim.
   final bool pushEnabled;
 
-  /// Jumlah perangkat akun ini yang terdaftar untuk push.
   final int deviceCount;
 
   final List<int> milestones;
@@ -69,7 +63,6 @@ class NotificationTestStatus {
       );
 }
 
-/// Hasil pengiriman notifikasi uji.
 class NotificationTestResult {
   const NotificationTestResult({
     required this.title,
@@ -84,11 +77,9 @@ class NotificationTestResult {
   final bool scheduled;
   final bool pushEnabled;
 
-  /// Alasan push tidak terkirim (mis. `no_device`), bila dikirim langsung.
   final String? pushSkippedReason;
 }
 
-/// Klien HTTP untuk Menu Testing (`/api/testing`).
 abstract final class TestingApiService {
   static const String pengingatHarian = 'pengingat_harian';
   static const String upvoteMilestone = 'upvote_milestone';
@@ -128,7 +119,6 @@ abstract final class TestingApiService {
     );
   }
 
-  /// Mengambil status menu testing dan daftar laporan milik pengguna.
   static Future<NotificationTestStatus> getStatus() async {
     try {
       final response = await http
@@ -144,7 +134,6 @@ abstract final class TestingApiService {
     }
   }
 
-  /// Meminta backend mengirim notifikasi uji ke akun ini.
   static Future<NotificationTestResult> send({
     required String type,
     String? reportId,

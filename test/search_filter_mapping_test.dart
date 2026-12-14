@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pemob_kilas/screens/search/search_filter_screen.dart';
 
-/// Memastikan pilihan di layar Cari & Filter diterjemahkan dengan benar
-/// ke parameter `GET /api/reports` (category, q, sort, from).
 void main() {
   final now = DateTime(2026, 11, 20, 19, 45);
 

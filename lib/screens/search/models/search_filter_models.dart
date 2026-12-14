@@ -1,19 +1,14 @@
 import '../../home/data/report_repository.dart';
 import '../../home/models/report_model.dart';
 
-/// Enum for report categories.
 enum ReportCategory { kondisiKampus, informasiPenting }
 
-/// Enum for sorting.
 enum SortMode { terbaru, upvoteTerbanyak }
 
-/// Enum for time range.
 enum TimeRange { hariIni, tujuhHari, bulanIni, semua }
 
-/// Cakupan pencarian: mencari laporan atau mencari akun mahasiswa (FR-15 & FR-B4).
 enum SearchScope { laporan, pengguna }
 
-/// Preview result item.
 class SearchResultItem {
   const SearchResultItem({
     required this.id,
@@ -31,7 +26,6 @@ class SearchResultItem {
   final String title;
   final String location;
 
-  /// Umur laporan sejak dibuat. Dipakai untuk filter rentang waktu & urutan terbaru.
   final Duration age;
   final int upvoteCount;
   final bool isUpvoted;
@@ -39,7 +33,6 @@ class SearchResultItem {
   final ReportCategory category;
   final ReportModel? report;
 
-  /// Bentuk kartu hasil dari [report] pada waktu [now].
   factory SearchResultItem.fromReport(ReportModel report, DateTime now) {
     return SearchResultItem(
       id: report.id,
@@ -58,7 +51,6 @@ class SearchResultItem {
     );
   }
 
-  /// Label waktu relatif yang ditampilkan di UI, diturunkan dari [age].
   String get timeAgo {
     if (age.inHours < 1) return '${age.inMinutes}m lalu';
     if (age.inDays < 1) return '${age.inHours} jam lalu';
@@ -67,22 +59,19 @@ class SearchResultItem {
   }
 }
 
-/// Tanggal awal untuk setiap rentang waktu (null = semua waktu).
-/// Dikirim sebagai parameter `from` ke `GET /api/reports`.
 DateTime? _fromDateFor(TimeRange range, DateTime now) {
   switch (range) {
     case TimeRange.hariIni:
-      return DateTime(now.year, now.month, now.day); // sejak 00:00 hari ini
+      return DateTime(now.year, now.month, now.day);
     case TimeRange.tujuhHari:
       return now.subtract(const Duration(days: 7));
     case TimeRange.bulanIni:
-      return DateTime(now.year, now.month, 1); // sejak tanggal 1 bulan ini
+      return DateTime(now.year, now.month, 1);
     case TimeRange.semua:
       return null;
   }
 }
 
-/// Return data when "Terapkan filter" is pressed.
 class SearchFilterResult {
   const SearchFilterResult({
     required this.query,
@@ -98,20 +87,17 @@ class SearchFilterResult {
   final TimeRange timeRange;
   final int resultCount;
 
-  /// Filter bawaan (sama dengan feed tanpa filter).
   static const defaultCategories = {
     ReportCategory.kondisiKampus,
     ReportCategory.informasiPenting,
   };
 
-  /// Apakah filter ini mempersempit feed (bukan pilihan bawaan).
   bool get isActive =>
       query.isNotEmpty ||
       categories.length == 1 ||
       sortMode != SortMode.terbaru ||
       timeRange != TimeRange.semua;
 
-  /// Salinan dengan jumlah laporan yang ditemukan.
   SearchFilterResult withCount(int count) => SearchFilterResult(
     query: query,
     categories: categories,
@@ -120,7 +106,6 @@ class SearchFilterResult {
     resultCount: count,
   );
 
-  /// Bentuk filter yang dikirim ke server lewat [ReportRepository].
   ReportFilter toReportFilter({DateTime? now}) {
     String? category;
     if (categories.length == 1) {
@@ -136,7 +121,6 @@ class SearchFilterResult {
     );
   }
 
-  /// Ringkasan singkat untuk bar "Filter aktif" di Beranda.
   String get summary {
     final parts = <String>[
       if (query.isNotEmpty) '"$query"',
@@ -156,14 +140,12 @@ class SearchFilterResult {
   }
 }
 
-/// Cadangan umur laporan dari metaText ("15m lalu", "1 jam lalu") bila
-/// [ReportModel.createdAt] tidak tersedia.
 Duration _parseAge(String metaText) {
-  // metaText format: "Gedung GKB C • 15m lalu" atau "Bundaran PKM UNAND • 1 jam lalu"
+
   final parts = metaText.split('•');
   if (parts.length < 2) return Duration.zero;
   final timePart = parts.last
-      .trim(); // e.g. "15m lalu", "1 jam lalu", "1 hari lalu"
+      .trim();
 
   final mMatch = RegExp(r'(\d+)\s*m\s+lalu').firstMatch(timePart);
   if (mMatch != null) return Duration(minutes: int.parse(mMatch.group(1)!));

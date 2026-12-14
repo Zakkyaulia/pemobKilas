@@ -6,9 +6,6 @@ import '../../../config/app_config.dart';
 import '../../../services/auth_session_service.dart';
 import '../models/notification_model.dart';
 
-/// Singleton repository untuk mengelola state daftar notifikasi in-app KILAS.
-///
-/// Terhubung penuh dengan REST API backend (`/api/notifications`) tanpa Firebase.
 class NotificationRepository extends ChangeNotifier {
   NotificationRepository._({
     this._client,
@@ -35,13 +32,10 @@ class NotificationRepository extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
 
-  /// Semua item notifikasi (paling baru di atas).
   List<NotificationItem> get items => List.unmodifiable(_items);
 
-  /// Jumlah notifikasi yang belum dibaca (dari server atau hasil sinkron lokal).
   int get unreadCount => _unreadCount;
 
-  /// Apakah ada notifikasi yang belum dibaca.
   bool get hasUnread => _unreadCount > 0;
 
   bool get isLoading => _isLoading;
@@ -78,7 +72,6 @@ class NotificationRepository extends ChangeNotifier {
     return fn(uri, headers: headers).timeout(AppConfig.requestTimeout);
   }
 
-  /// Mengambil riwayat notifikasi + `unreadCount` dari server backend KILAS (FR-C1).
   Future<bool> fetchNotificationsFromBackend() async {
     final token = await _tokenProvider();
     if (token == null || token.isEmpty) {
@@ -143,7 +136,6 @@ class NotificationRepository extends ChangeNotifier {
     }
   }
 
-  /// Menandai satu notifikasi sebagai sudah dibaca.
   Future<void> markAsRead(String id) async {
     final idx = _items.indexWhere((n) => n.id == id);
     if (idx != -1 && !_items[idx].isRead) {
@@ -157,11 +149,10 @@ class NotificationRepository extends ChangeNotifier {
       final headers = await _authHeaders();
       await _patch(uri, headers);
     } catch (_) {
-      // Abaikan jika offline sementara; akan tersinkron pada refresh berikutnya
+
     }
   }
 
-  /// Menandai SEMUA notifikasi sebagai sudah dibaca.
   Future<void> markAllAsRead() async {
     _items = _items.map((n) => n.copyWith(isRead: true)).toList();
     _unreadCount = 0;
@@ -174,7 +165,6 @@ class NotificationRepository extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Menghapus satu notifikasi.
   Future<void> remove(String id) async {
     _items.removeWhere((n) => n.id == id);
     _recalculateUnread();
@@ -187,7 +177,6 @@ class NotificationRepository extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Menghapus semua notifikasi.
   Future<void> clearAll() async {
     _items.clear();
     _unreadCount = 0;
@@ -200,14 +189,12 @@ class NotificationRepository extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Menambahkan notifikasi baru di posisi teratas.
   void add(NotificationItem item) {
     _items.insert(0, item);
     _recalculateUnread();
     notifyListeners();
   }
 
-  /// Membersihkan state lokal saat logout.
   void reset() {
     _items = [];
     _unreadCount = 0;

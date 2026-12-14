@@ -13,10 +13,6 @@ import '../data/user_profile_repository.dart';
 import '../models/user_profile_model.dart';
 import '../../report/edit_report_screen.dart';
 
-/// Tab tampilan daftar laporan milik pengguna sendiri (FR-05 & FR-06).
-///
-/// Pengguna dapat mengedit laporan (caption, kategori, dan media dengan penanda "diedit")
-/// serta menghapus laporan miliknya setelah konfirmasi dialog.
 class ProfileReportsTab extends StatelessWidget {
   const ProfileReportsTab({
     super.key,
@@ -224,7 +220,7 @@ class ProfileReportsTab extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Thumbnail foto atau ikon
+
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: Container(
@@ -241,7 +237,7 @@ class ProfileReportsTab extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                // Konten teks
+
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -317,7 +313,7 @@ class ProfileReportsTab extends StatelessWidget {
                             ),
                           ),
                           const Spacer(),
-                          // Tombol Edit
+
                           GestureDetector(
                             onTap: () => _showEditReportDialog(context, item),
                             child: Tooltip(
@@ -337,7 +333,7 @@ class ProfileReportsTab extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          // Tombol Hapus
+
                           GestureDetector(
                             onTap: () => _showDeleteConfirmation(context, item),
                             child: const Padding(

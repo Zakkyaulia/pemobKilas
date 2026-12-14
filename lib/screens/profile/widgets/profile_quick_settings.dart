@@ -11,13 +11,6 @@ import '../../auth/login_screen.dart';
 import '../../home/data/report_repository.dart';
 import '../data/user_profile_repository.dart';
 
-/// Bagian Pengaturan & Fitur Cepat pada Profil (FR-18, FR-23, FR-02).
-///
-/// Fitur:
-/// - Pengingat Laporan Harian (Switch FR-18 / FR-B7).
-/// - Goyang HP untuk Buka Draft (Switch & Shortcut FR-23 / FR-C5).
-/// - Tampilan Mode Gelap / Terang (AppThemeController).
-/// - Tombol Keluar dari Akun KILAS dengan Dialog Konfirmasi (FR-02).
 class ProfileQuickSettings extends StatelessWidget {
   const ProfileQuickSettings({super.key});
 
@@ -62,13 +55,12 @@ class ProfileQuickSettings extends StatelessWidget {
               ),
               onPressed: () async {
                 Navigator.of(dialogCtx).pop();
-                // Hapus sesi login lokal & reset state repositori (termasuk token FCM perangkat)
+
                 await notificationService.resetSession();
                 await AuthSessionService.clearSession();
                 UserProfileRepository.instance.resetOnLogout();
                 ReportRepository.instance.resetOnLogout();
 
-                // Navigasi ke LoginScreen & bersihkan riwayat stack
                 if (!context.mounted) return;
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -107,7 +99,6 @@ class ProfileQuickSettings extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // Container Grup Pengaturan
           Container(
             decoration: BoxDecoration(
               color: AppPalette.surface(context),
@@ -128,7 +119,7 @@ class ProfileQuickSettings extends StatelessWidget {
 
                 return Column(
                   children: [
-                    // 1. Pengingat Harian (FR-18)
+
                     ListTile(
                       leading: Container(
                         width: 38,
@@ -180,7 +171,6 @@ class ProfileQuickSettings extends StatelessWidget {
                       color: AppPalette.divider(context),
                     ),
 
-                    // 2. Tampilan Mode Gelap
                     ListTile(
                       leading: Container(
                         width: 38,
@@ -232,7 +222,6 @@ class ProfileQuickSettings extends StatelessWidget {
 
           const SizedBox(height: AppSpacing.lg),
 
-          // Tombol Keluar dari Akun KILAS (FR-02)
           SizedBox(
             width: double.infinity,
             height: 48,
@@ -269,7 +258,6 @@ class ProfileQuickSettings extends StatelessWidget {
 
           const SizedBox(height: AppSpacing.lg),
 
-          // Footer Versi Aplikasi
           Center(
             child: Text(
               'KILAS UNAND v2.0 • Limau Manis Civic Tech',
@@ -279,7 +267,7 @@ class ProfileQuickSettings extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 100), // Spasi aman untuk bottom bar
+          const SizedBox(height: 100),
         ],
       ),
     );

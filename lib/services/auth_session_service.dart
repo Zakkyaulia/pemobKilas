@@ -5,7 +5,6 @@ import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Abstraksi penyimpanan aman untuk token JWT agar dapat diganti pada unit test.
 abstract class SecureTokenStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
@@ -30,12 +29,6 @@ class _FlutterSecureTokenStore implements SecureTokenStore {
   Future<void> delete(String key) => _storage.delete(key: key);
 }
 
-/// Service untuk mengelola status sesi login pengguna.
-///
-/// - Data non-sensitif (flag login, identifier, profil dasar) disimpan di
-///   [SharedPreferences] untuk "Keep Me Logged In".
-/// - Token JWT disimpan terenkripsi di [FlutterSecureStorage] (Android Keystore
-///   / iOS Keychain) sesuai prinsip keamanan penyimpanan lokal.
 abstract final class AuthSessionService {
   static const String _keyIsLoggedIn = 'kilas_is_logged_in';
   static const String _keyUserIdentifier = 'kilas_user_identifier';
@@ -49,7 +42,6 @@ abstract final class AuthSessionService {
     _tokenStore = store ?? const _FlutterSecureTokenStore();
   }
 
-  /// Memeriksa apakah saat ini ada sesi pengguna aktif.
   static Future<bool> isLoggedIn() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -59,10 +51,6 @@ abstract final class AuthSessionService {
     }
   }
 
-  /// Menyimpan sesi login ke penyimpanan lokal perangkat.
-  ///
-  /// Token JWT ditulis ke penyimpanan terenkripsi ([FlutterSecureStorage]) dan
-  /// dibersihkan dari [SharedPreferences] agar tidak tersimpan sebagai plain text.
   static Future<void> saveSession({
     required String identifier,
     String? token,
@@ -84,11 +72,10 @@ abstract final class AuthSessionService {
         await prefs.setString(_keyUserData, jsonEncode(userData));
       }
     } catch (_) {
-      // Abaikan jika storage gagal
+
     }
   }
 
-  /// Menghapus sesi login saat pengguna logout.
   static Future<void> clearSession() async {
     try {
       await _deleteSecureToken();
@@ -98,11 +85,10 @@ abstract final class AuthSessionService {
       await prefs.remove(_keyAuthToken);
       await prefs.remove(_keyUserData);
     } catch (_) {
-      // Abaikan jika storage gagal
+
     }
   }
 
-  /// Mengambil data identitas pengguna yang tersimpan di sesi.
   static Future<String?> getSavedIdentifier() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -112,7 +98,6 @@ abstract final class AuthSessionService {
     }
   }
 
-  /// Mengambil data user lengkap yang tersimpan di sesi lokal.
   static Future<Map<String, dynamic>?> getSavedUser() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -126,17 +111,11 @@ abstract final class AuthSessionService {
     }
   }
 
-  /// ID akun yang sedang login, atau string kosong jika tidak ada sesi.
-  /// Dipakai untuk memisahkan data SQLite lokal per akun.
   static Future<String> getSavedUserId() async {
     final user = await getSavedUser();
     return (user?['user_id'] ?? user?['userId'] ?? '').toString();
   }
 
-  /// Mengambil JWT yang tersimpan untuk dikirim sebagai header Authorization.
-  ///
-  /// Membaca dari [FlutterSecureStorage] terlebih dahulu; jika masih ada token
-  /// lama di [SharedPreferences], otomatis dimigrasikan ke penyimpanan aman.
   static Future<String?> getToken() async {
     try {
       final secureToken = await _readSecureToken();
@@ -184,9 +163,9 @@ abstract final class AuthSessionService {
     try {
       await _tokenStore.delete(_keyAuthToken);
     } on MissingPluginException {
-      // Abaikan pada environment unit test tanpa plugin native.
+      return;
     } catch (_) {
-      // Abaikan jika keystore tidak tersedia.
+      return;
     }
   }
 }

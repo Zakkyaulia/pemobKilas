@@ -9,25 +9,16 @@ import '../../../theme/home_shadows.dart';
 import '../../../theme/home_text_styles.dart';
 import '../../report/data/draft_repository.dart';
 
-/// Header bar height matching HomeScreen (64px).
 const double _kBarHeight = 64;
 
-/// Logo height matching text block height (~42px).
 const double _kLogoHeight = 50;
 
-/// Gap between logo and text block (10px).
 const double _kLogoTextGap = 10;
 
-
-
-/// Action button size (40px).
 const double _kButtonSize = 40;
 
-/// Backdrop blur sigma matching Tailwind `backdrop-blur-xl` (24px).
 const double _kBlurSigma = 24;
 
-/// Fixed frosted-glass header bar for the Profile screen,
-/// fully consistent with [HomeAppBar].
 class ProfileAppBar extends StatelessWidget {
   const ProfileAppBar({
     super.key,
@@ -73,7 +64,6 @@ class ProfileAppBar extends StatelessWidget {
   }
 }
 
-/// KILAS logo image + "KILAS" text + "UNAND" badge + subtitle tagline.
 class _ProfileLogoBrand extends StatelessWidget {
   const _ProfileLogoBrand();
 
@@ -117,8 +107,6 @@ class _ProfileLogoBrand extends StatelessWidget {
   }
 }
 
-
-/// Settings gear action button.
 class _SettingsButton extends StatelessWidget {
   const _SettingsButton({this.onPressed});
 
@@ -145,7 +133,6 @@ class _SettingsButton extends StatelessWidget {
   }
 }
 
-/// Draft action button with dynamic draft count badge.
 class _DraftButton extends StatelessWidget {
   const _DraftButton({this.onPressed});
 

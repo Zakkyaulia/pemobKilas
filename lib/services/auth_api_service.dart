@@ -4,9 +4,6 @@ import 'package:http/http.dart' as http;
 import '../config/app_config.dart';
 import '../models/auth_result.dart';
 
-/// Exception yang dilempar saat request auth gagal.
-///
-/// [message] berisi pesan yang aman untuk ditampilkan langsung ke pengguna.
 class AuthException implements Exception {
   final String message;
   const AuthException(this.message);
@@ -15,10 +12,6 @@ class AuthException implements Exception {
   String toString() => message;
 }
 
-/// Service layer HTTP untuk endpoint autentikasi (`/api/auth`).
-///
-/// Semua komunikasi dengan backend terpusat di sini.
-/// Screen dan widget tidak boleh langsung menggunakan [http].
 abstract final class AuthApiService {
   static Uri get _loginUrl => Uri.parse('${AppConfig.baseUrl}/api/auth/login');
   static Uri get _registerUrl =>
@@ -29,9 +22,6 @@ abstract final class AuthApiService {
     'Accept': 'application/json',
   };
 
-  // ── Helpers ──────────────────────────────────────────────────────────────
-
-  /// Parse body JSON dan lempar [AuthException] jika response bukan 2xx.
   static AuthResult _handleResponse(http.Response response) {
     final Map<String, dynamic> body;
     try {
@@ -41,7 +31,7 @@ abstract final class AuthApiService {
     }
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      // Sukses: { success: true, data: { token, user } }
+
       final data = body['data'] as Map<String, dynamic>?;
       if (data == null) {
         throw const AuthException('Respons server tidak lengkap. Coba lagi.');
@@ -49,11 +39,9 @@ abstract final class AuthApiService {
       return AuthResult.fromJson(data);
     }
 
-    // Gagal: { success: false, error: { code, message, details } }
     final error = body['error'] as Map<String, dynamic>?;
     final message = error?['message'] as String? ?? _defaultMessage(response.statusCode);
 
-    // Untuk error validasi (422), gabungkan detail field jika ada
     if (response.statusCode == 422) {
       final details = error?['details'];
       if (details is List && details.isNotEmpty) {
@@ -78,12 +66,6 @@ abstract final class AuthApiService {
     };
   }
 
-  // ── Public API ────────────────────────────────────────────────────────────
-
-  /// Login dengan [email] dan [password].
-  ///
-  /// Mengembalikan [AuthResult] berisi token JWT dan data user.
-  /// Melempar [AuthException] jika login gagal.
   static Future<AuthResult> login({
     required String email,
     required String password,
@@ -111,10 +93,6 @@ abstract final class AuthApiService {
     }
   }
 
-  /// Registrasi akun baru.
-  ///
-  /// Mengembalikan [AuthResult] berisi token JWT dan data user (auto-login).
-  /// Melempar [AuthException] jika registrasi gagal.
   static Future<AuthResult> register({
     required String nama,
     required String username,
@@ -149,4 +127,3 @@ abstract final class AuthApiService {
     }
   }
 }
-

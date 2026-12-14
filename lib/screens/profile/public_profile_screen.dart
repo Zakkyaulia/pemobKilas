@@ -16,18 +16,6 @@ import '../../utils/app_snackbar.dart';
 import '../../widgets/profile/report_thumbnail.dart';
 import '../../widgets/profile/stat_metric_card.dart';
 
-/// Halaman Profil Publik Mahasiswa (FR-16 & FR-B5).
-///
-/// Ditampilkan saat:
-/// 1. Memindai QR profil mahasiswa lain dari pemindai QR.
-/// 2. Menekan avatar/nama pengirim laporan pada Feed beranda atau Detail Laporan.
-///
-/// Karakteristik Profil Publik sesuai PRD:
-/// - Menampilkan identitas publik: Foto profil, nama lengkap, username, fakultas/jurusan (jika diisi), bio.
-/// - Menampilkan metrik kontribusi publik: Jumlah laporan terbitan, total upvote diterima.
-/// - Menampilkan daftar laporan yang dipublikasikan oleh mahasiswa tersebut.
-/// - Tombol interaktif untuk menyalin tautan profil dan menampilkan QR publik.
-/// - Menjamin privasi: TIDAK menampilkan tab bookmark (privat), riwayat aktivitas pribadi (audit log), atau tombol edit/pengaturan akun.
 class PublicProfileScreen extends StatefulWidget {
   const PublicProfileScreen({
     super.key,
@@ -43,7 +31,6 @@ class PublicProfileScreen extends StatefulWidget {
     this.viewModel,
   });
 
-  /// Factory untuk membuat [PublicProfileScreen] dari sebuah [ReportModel].
   factory PublicProfileScreen.fromReport(ReportModel report) {
     final cleanUsername = report.authorUsername ?? '';
     return PublicProfileScreen(
@@ -56,7 +43,6 @@ class PublicProfileScreen extends StatefulWidget {
     );
   }
 
-  /// Factory untuk membuat [PublicProfileScreen] dari sebuah [CampusUserItem].
   factory PublicProfileScreen.fromCampusUser(CampusUserItem user) {
     return PublicProfileScreen(
       name: user.name,
@@ -81,7 +67,6 @@ class PublicProfileScreen extends StatefulWidget {
   final Color? avatarBgColor;
   final Color? avatarFgColor;
 
-  /// Opsional: injeksi [PublicProfileViewModel] untuk pengujian widget.
   final PublicProfileViewModel? viewModel;
 
   @override
@@ -245,7 +230,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     },
   );
 
-  /// Kartu Hero Profil Mahasiswa
   Widget _buildProfileHeroCard(BuildContext context, bool isDark) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -267,7 +251,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Avatar Profil
+
               Container(
                 width: 76,
                 height: 76,
@@ -290,7 +274,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                 child: ClipOval(child: _buildAvatar(context)),
               ),
               const SizedBox(width: 16),
-              // Nama, Username, Jurusan
+
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -355,7 +339,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          // Bio
+
           Text(
             bio,
             style: HomeTextStyles.bodySm.copyWith(
@@ -368,7 +352,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     );
   }
 
-  /// Baris Kartu Statistik Kontribusi Publik (FR-17 & FR-B5)
   Widget _buildContributionStatsRow(
     BuildContext context, {
     required int totalReports,
@@ -406,7 +389,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     );
   }
 
-  /// Item Kartu Laporan Publik Mahasiswa
   Widget _buildReportItem(BuildContext context, ReportModel item, bool isDark) {
     final isCondition = item.badgeLabel == 'Kondisi Kampus';
 
@@ -569,7 +551,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     );
   }
 
-  /// Empty State jika mahasiswa belum memiliki laporan terbitan
   Widget _buildEmptyReportsState(BuildContext context, bool isDark) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 36),
@@ -618,7 +599,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     );
   }
 
-  /// Banner Penjelasan Privasi Sesuai PRD
   Widget _buildPrivacyBanner(BuildContext context, bool isDark) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

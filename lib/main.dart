@@ -15,14 +15,11 @@ import 'theme/app_theme_controller.dart';
 import 'theme/home_colors.dart';
 import 'widgets/home/video_player_box.dart';
 
-/// Kunci navigator global untuk navigasi saat notifikasi ditekan.
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
-/// Layanan notifikasi global (FCM pada Android + sinkronisasi REST API).
 final NotificationService notificationService =
     NotificationService(navigatorKey);
 
-/// Pembuka tautan laporan yang dibagikan (FR-A4).
 final DeepLinkService deepLinkService = DeepLinkService(navigatorKey);
 
 bool get _supportsFirebaseAndroid =>
@@ -37,8 +34,7 @@ Future<void> main() async {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
-      // Didaftarkan sebelum runApp agar pesan yang tiba saat aplikasi
-      // berada di background atau tertutup tetap tertangani.
+
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     } catch (error) {
       debugPrint('Inisialisasi Firebase dilewati: $error');
@@ -53,11 +49,6 @@ Future<void> main() async {
   runApp(const KilasApp());
 }
 
-/// Root widget for the KILAS application.
-///
-/// Configures [MaterialApp] with the centralized [AppTheme],
-/// [navigatorKey] dan [AppRoutes] untuk navigasi notifikasi FCM & in-app,
-/// and sets [SplashScreen] as the initial entry point.
 class KilasApp extends StatelessWidget {
   const KilasApp({super.key});
 
@@ -80,8 +71,7 @@ class KilasApp extends StatelessWidget {
           ),
           onGenerateRoute: AppRoutes.onGenerateRoute,
           onUnknownRoute: AppRoutes.onUnknownRoute,
-          // Selalu mulai dari splash walaupun dibuka lewat tautan laporan;
-          // DeepLinkService membuka laporannya setelah MainScreen siap.
+
           onGenerateInitialRoutes: (_) => [
             MaterialPageRoute<void>(
               builder: (_) => const SplashScreen(),

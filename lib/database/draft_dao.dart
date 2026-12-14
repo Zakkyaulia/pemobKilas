@@ -6,8 +6,6 @@ import 'package:sqflite/sqflite.dart';
 import '../screens/report/models/draft_model.dart';
 import 'app_database.dart';
 
-/// Akses tabel SQLite `drafts` di `kilas_lokal.db` untuk fitur Draft Laporan
-/// offline (FR-C2, FR-C3, FR-C4).
 class DraftDao {
   DraftDao({AppDatabase? database})
     : _database = database ?? AppDatabase.instance;
@@ -16,7 +14,6 @@ class DraftDao {
 
   bool get isSupported => _database.isSupported;
 
-  /// Mengambil seluruh draft dari SQLite, terbaru di atas.
   Future<List<DraftModel>> loadAll() async {
     try {
       final db = await _database.open();
@@ -35,7 +32,6 @@ class DraftDao {
     }
   }
 
-  /// Menyimpan atau memperbarui satu draft ke SQLite.
   Future<void> upsert(DraftModel draft) async {
     try {
       final db = await _database.open();
@@ -55,7 +51,6 @@ class DraftDao {
     }
   }
 
-  /// Memperbarui status unggah draft di SQLite.
   Future<void> updateStatus(
     String id,
     DraftStatus status, {
@@ -85,8 +80,6 @@ class DraftDao {
     }
   }
 
-  /// Mengembalikan draft yang tertahan di status `mengunggah` (misal akibat
-  /// aplikasi tertutup paksa) menjadi `menunggu`.
   Future<void> resetStuckUploading() async {
     try {
       final db = await _database.open();
@@ -107,7 +100,6 @@ class DraftDao {
     }
   }
 
-  /// Menghapus satu draft dari SQLite berdasarkan [id].
   Future<void> deleteById(String id) async {
     try {
       final db = await _database.open();
@@ -123,7 +115,6 @@ class DraftDao {
     }
   }
 
-  /// Menghapus beberapa draft sekaligus dalam satu transaksi SQLite.
   Future<void> deleteByIds(List<String> ids) async {
     if (ids.isEmpty) return;
     try {

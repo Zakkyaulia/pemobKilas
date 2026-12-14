@@ -6,10 +6,8 @@ import 'package:sqflite/sqflite.dart';
 import '../services/auth_session_service.dart';
 import 'app_database.dart';
 
-/// Jenis pencarian; riwayatnya ditampilkan terpisah.
 enum SearchHistoryType { laporan, pengguna }
 
-/// Satu kata kunci pada riwayat pencarian.
 class SearchHistoryEntry {
   const SearchHistoryEntry({required this.id, required this.keyword});
 
@@ -17,11 +15,6 @@ class SearchHistoryEntry {
   final String keyword;
 }
 
-/// Akses tabel `search_history`: riwayat pencarian di HP ini (FR-B3 & FR-B4).
-///
-/// Dipisah per akun dan per [SearchHistoryType], dan hanya menyimpan
-/// [maxEntries] kata terbaru. Tidak dikirim ke server. Kegagalan SQLite tidak
-/// boleh mengganggu pencarian, sehingga semua error hanya dicatat.
 class SearchHistoryDao {
   SearchHistoryDao({AppDatabase? database, Future<String> Function()? userId})
     : _database = database ?? AppDatabase.instance,
@@ -32,7 +25,6 @@ class SearchHistoryDao {
   final AppDatabase _database;
   final Future<String> Function() _userId;
 
-  /// Riwayat akun yang sedang login, terbaru di atas.
   Future<List<SearchHistoryEntry>> recent(SearchHistoryType type) async {
     return await _run((db, userId) async {
           final rows = await db.query(
@@ -54,8 +46,6 @@ class SearchHistoryDao {
         const [];
   }
 
-  /// Mencatat [keyword]. Kata yang sudah ada (tanpa membedakan huruf besar dan
-  /// kecil) hanya diperbarui waktunya sehingga naik ke urutan teratas.
   Future<void> add(
     SearchHistoryType type,
     String keyword, {
@@ -93,7 +83,6 @@ class SearchHistoryDao {
     );
   }
 
-  /// Menghapus satu kata dari riwayat.
   Future<void> remove(int id) => _run(
     (db, userId) => db.delete(
       'search_history',
@@ -102,7 +91,6 @@ class SearchHistoryDao {
     ),
   );
 
-  /// Menghapus seluruh riwayat [type] milik akun ini.
   Future<void> clear(SearchHistoryType type) => _run(
     (db, userId) => db.delete(
       'search_history',

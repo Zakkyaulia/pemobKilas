@@ -15,7 +15,6 @@ import '../../home/report_detail_screen.dart';
 import '../models/search_filter_models.dart';
 import '../view_models/report_filter_view_model.dart';
 
-/// Pratinjau laporan yang cocok dengan filter yang sedang diterapkan (FR-B3).
 class ReportPreviewSection extends StatelessWidget {
   const ReportPreviewSection({
     super.key,
@@ -35,7 +34,7 @@ class ReportPreviewSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Title row
+
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -59,7 +58,6 @@ class ReportPreviewSection extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          // Results card
           if (previewItems.isEmpty)
             const _EmptyResult()
           else
@@ -185,10 +183,10 @@ class _ResultItem extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            // Thumbnail
+
             _Thumbnail(item: item, statusColor: statusColor),
             const SizedBox(width: 12),
-            // Text content
+
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -250,7 +248,7 @@ class _ResultItem extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            // Upvote button (reusable modular component with anti-spam cooldown)
+
             UpvoteButton(
               initialCount: item.upvoteCount,
               initialIsUpvoted: item.isUpvoted,

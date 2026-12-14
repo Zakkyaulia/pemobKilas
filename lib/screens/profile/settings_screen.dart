@@ -16,24 +16,10 @@ import '../report/data/draft_reminder_service.dart';
 import 'data/user_profile_repository.dart';
 import 'testing/testing_menu_screen.dart';
 
-/// Header bar height matching HomeScreen / ProfileScreen (64px).
 const double _kBarHeight = 64;
 
-/// Backdrop blur sigma matching Tailwind `backdrop-blur-xl` (24px).
 const double _kBlurSigma = 24;
 
-/// Halaman Pengaturan KILAS — berisi seluruh menu pengaturan
-/// yang sebelumnya berada di laman Profil (ProfileQuickSettings).
-///
-/// Menu yang tersedia:
-/// - Pengingat Laporan Harian (FR-18 / FR-B7)
-/// - Goyang HP untuk Buka Draft (FR-23 / FR-C5)
-/// - Mode Gelap / Terang
-/// - Menu Testing (uji notifikasi untuk demo)
-/// - Keluar dari Akun KILAS (FR-02)
-///
-/// Desain menggunakan frosted-glass header bar yang identik
-/// dengan [HomeAppBar] dan [ProfileAppBar] untuk konsistensi visual.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -46,7 +32,7 @@ class SettingsScreen extends StatelessWidget {
       backgroundColor: AppPalette.canvas(context),
       body: Stack(
         children: [
-          // ── Scrollable settings content ──────────────────────────
+
           SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
             padding: EdgeInsets.only(
@@ -56,7 +42,7 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Grup 1: Preferensi Aplikasi
+
                 _SectionLabel(label: 'PREFERENSI APLIKASI'),
                 const SizedBox(height: AppSpacing.sm),
                 _SettingsGroup(
@@ -69,7 +55,6 @@ class SettingsScreen extends StatelessWidget {
 
                 const SizedBox(height: 24),
 
-                // Grup 2: Tentang & Info
                 _SectionLabel(label: 'TENTANG APLIKASI'),
                 const SizedBox(height: AppSpacing.sm),
                 _SettingsGroup(
@@ -97,7 +82,6 @@ class SettingsScreen extends StatelessWidget {
 
                 const SizedBox(height: 24),
 
-                // Grup 3: Alat uji untuk demo & pengembangan
                 _SectionLabel(label: 'TESTING'),
                 const SizedBox(height: AppSpacing.sm),
                 _SettingsGroup(
@@ -118,12 +102,10 @@ class SettingsScreen extends StatelessWidget {
 
                 const SizedBox(height: 24),
 
-                // Tombol Keluar
                 _LogoutButton(),
 
                 const SizedBox(height: 24),
 
-                // Footer
                 Center(
                   child: Text(
                     'KILAS UNAND v2.0 • Limau Manis Civic Tech',
@@ -138,7 +120,6 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
 
-          // ── Fixed frosted header bar ─────────────────────────────
           Positioned(
             top: 0,
             left: 0,
@@ -151,11 +132,6 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-// ════════════════════════════════════════════════════════════════════
-// Header Bar
-// ════════════════════════════════════════════════════════════════════
-
-/// Frosted-glass header bar konsisten dengan ProfileAppBar / HomeAppBar.
 class _SettingsAppBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -178,7 +154,7 @@ class _SettingsAppBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(
                 children: [
-                  // Tombol kembali ke profil
+
                   IconButton(
                     onPressed: () => Navigator.pop(context),
                     icon: Icon(
@@ -225,10 +201,6 @@ class _SettingsAppBar extends StatelessWidget {
   }
 }
 
-// ════════════════════════════════════════════════════════════════════
-// Section Label
-// ════════════════════════════════════════════════════════════════════
-
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel({required this.label});
   final String label;
@@ -247,10 +219,6 @@ class _SectionLabel extends StatelessWidget {
     );
   }
 }
-
-// ════════════════════════════════════════════════════════════════════
-// Settings Group Container
-// ════════════════════════════════════════════════════════════════════
 
 class _SettingsGroup extends StatelessWidget {
   const _SettingsGroup({required this.children});
@@ -288,11 +256,6 @@ class _SettingsGroup extends StatelessWidget {
   }
 }
 
-// ════════════════════════════════════════════════════════════════════
-// Setting Tiles
-// ════════════════════════════════════════════════════════════════════
-
-/// Pengingat Laporan Harian (FR-18 / FR-B7).
 class _ReminderTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -342,7 +305,6 @@ class _ReminderTile extends StatelessWidget {
   }
 }
 
-/// Pengingat lokal terjadwal untuk draft yang belum terunggah (FR-C6).
 class _DraftReminderTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -382,7 +344,6 @@ class _DraftReminderTile extends StatelessWidget {
   }
 }
 
-/// Mode Gelap / Terang.
 class _DarkModeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -428,7 +389,6 @@ class _DarkModeTile extends StatelessWidget {
   }
 }
 
-/// Tile informasi (non-interaktif) untuk Tentang Aplikasi.
 class _InfoTile extends StatelessWidget {
   const _InfoTile({
     required this.icon,
@@ -472,10 +432,6 @@ class _InfoTile extends StatelessWidget {
   }
 }
 
-// ════════════════════════════════════════════════════════════════════
-// Setting Icon Box
-// ════════════════════════════════════════════════════════════════════
-
 class _SettingIcon extends StatelessWidget {
   const _SettingIcon({required this.icon, required this.color});
   final IconData icon;
@@ -494,10 +450,6 @@ class _SettingIcon extends StatelessWidget {
     );
   }
 }
-
-// ════════════════════════════════════════════════════════════════════
-// Logout Button
-// ════════════════════════════════════════════════════════════════════
 
 class _LogoutButton extends StatelessWidget {
   void _confirmLogout(BuildContext context) {
@@ -542,13 +494,12 @@ class _LogoutButton extends StatelessWidget {
               ),
               onPressed: () async {
                 Navigator.of(dialogCtx).pop();
-                // Hapus sesi login lokal & reset state repositori (termasuk token FCM perangkat)
+
                 await notificationService.resetSession();
                 await AuthSessionService.clearSession();
                 UserProfileRepository.instance.resetOnLogout();
                 ReportRepository.instance.resetOnLogout();
 
-                // Navigasi ke LoginScreen & bersihkan riwayat stack
                 if (!context.mounted) return;
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const LoginScreen()),

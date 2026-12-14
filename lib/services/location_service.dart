@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:geolocator/geolocator.dart';
 
-/// Status proses penguncian GPS.
 enum GpsLockStatus {
   initial,
   locating,
@@ -17,7 +16,6 @@ enum GpsLockStatus {
   error,
 }
 
-/// Model data koordinat GPS yang berhasil terkunci.
 class GpsLocationData {
   final double latitude;
   final double longitude;
@@ -36,41 +34,32 @@ class GpsLocationData {
   });
 }
 
-/// Service untuk menangani izin lokasi, pengecekan GPS aktif, dan penguncian koordinat real.
 class LocationService {
   LocationService._();
   static final LocationService instance = LocationService._();
 
-  /// Periksa apakah layanan GPS pada perangkat aktif.
   Future<bool> isGpsEnabled() async {
     return await Geolocator.isLocationServiceEnabled();
   }
 
-  /// Periksa status izin lokasi saat ini.
   Future<LocationPermission> checkPermission() async {
     return await Geolocator.checkPermission();
   }
 
-  /// Minta izin lokasi kepada pengguna.
   Future<LocationPermission> requestPermission() async {
     return await Geolocator.requestPermission();
   }
 
-  /// Buka pengaturan GPS perangkat agar pengguna dapat mengaktifkannya.
   Future<bool> openLocationSettings() async {
     return await Geolocator.openLocationSettings();
   }
 
-  /// Buka pengaturan aplikasi untuk memberikan izin lokasi secara manual.
   Future<bool> openAppSettings() async {
     return await Geolocator.openAppSettings();
   }
 
-  /// Mengunci posisi koordinat GPS pengguna secara presisi.
-  ///
-  /// Menjamin bahwa GPS aktif dan izin telah diberikan.
   Future<Position> lockCurrentPosition() async {
-    // 1. Validasi Layanan GPS
+
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
       throw const GpsServiceDisabledException(
@@ -78,7 +67,6 @@ class LocationService {
       );
     }
 
-    // 2. Validasi Izin Akses Lokasi
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
@@ -95,7 +83,6 @@ class LocationService {
       );
     }
 
-    // 3. Ambil posisi GPS akurat dan verifikasi keaslian (anti Fake GPS)
     Position position;
     try {
       position = await Geolocator.getCurrentPosition(
@@ -105,7 +92,7 @@ class LocationService {
         ),
       );
     } catch (_) {
-      // Fallback ke posisi terakhir jika di dalam ruangan / sinyal GPS lambat
+
       final lastKnown = await Geolocator.getLastKnownPosition();
       if (lastKnown != null) {
         position = lastKnown;
@@ -114,7 +101,6 @@ class LocationService {
       }
     }
 
-    // 4. Verifikasi Mock Location / Fake GPS bawaan OS
     if (!kIsWeb && position.isMocked) {
       throw const FakeGpsDetectedException(
         'Lokasi palsu (Fake GPS / Mock Location) terdeteksi. '
@@ -125,8 +111,6 @@ class LocationService {
     return position;
   }
 
-  /// Mengubah koordinat (lat, lng) menjadi nama tempat/gedung yang mudah dipahami.
-  /// Menggunakan reverse-geocoding dengan fallback graceful jika offline.
   Future<String?> reverseGeocode(double lat, double lng) async {
     if (kIsWeb) {
       return null;

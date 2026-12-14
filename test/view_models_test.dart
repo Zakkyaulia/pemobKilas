@@ -43,7 +43,6 @@ ReportModel report(String id, {int upvotes = 0, DateTime? createdAt}) =>
 CampusUserItem user(String username) =>
     CampusUserItem.fromJson({'user_id': username, 'username': username});
 
-/// Feed tiruan yang mencatat permintaan upvote.
 class FakeReports extends Fake
     with ChangeNotifier
     implements ReportRepository {
@@ -435,7 +434,6 @@ void main() {
     await tester.pump();
     expect(find.text('lampu'), findsNothing);
 
-    // Awalan "@" berpindah otomatis ke pencarian akun.
     await tester.enterText(find.byType(TextField), '@za');
     await tester.pump();
     expect(find.text('Mencari akun mahasiswa...'), findsOneWidget);

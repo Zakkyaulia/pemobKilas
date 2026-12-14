@@ -10,16 +10,6 @@ import '../../../theme/app_spacing.dart';
 import '../../../theme/home_colors.dart';
 import '../../../theme/home_text_styles.dart';
 
-/// Uji Notifikasi: memunculkan notifikasi push FCM tanpa menunggu syaratnya
-/// terpenuhi, untuk demo.
-///
-/// Backend mengirim lewat jalur yang sama dengan notifikasi asli (tersimpan di
-/// Pusat Notifikasi + push FCM), sehingga pop-up dan navigasinya identik:
-/// - Pengingat harian (FR-B7) → membuka layar Buat Laporan.
-/// - Milestone upvote (FR-A8) → membuka detail laporan yang dipilih.
-///
-/// Pilihan jeda memberi waktu untuk menutup aplikasi atau kembali ke layar
-/// utama, agar terlihat pop-up tetap muncul di background/terminated.
 class NotificationTestScreen extends StatefulWidget {
   const NotificationTestScreen({super.key});
 
@@ -39,7 +29,6 @@ class _NotificationTestScreenState extends State<NotificationTestScreen> {
   String? _selectedReportId;
   int _selectedMilestone = 25;
 
-  /// Jenis notifikasi yang sedang dikirim (untuk indikator tombol).
   String? _sendingType;
 
   @override
@@ -97,7 +86,6 @@ class _NotificationTestScreenState extends State<NotificationTestScreen> {
       );
       if (!mounted) return;
 
-      // Perbarui Pusat Notifikasi & badge bila dikirim langsung.
       if (!result.scheduled) {
         unawaited(notificationService.refreshNow(showNewBanner: false));
       }

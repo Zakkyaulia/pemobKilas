@@ -8,24 +8,16 @@ import '../../profile/models/user_profile_model.dart';
 import '../data/search_history_repository.dart';
 import '../models/search_filter_models.dart';
 
-/// Hasil menekan "Terapkan filter".
 enum FilterApplyStatus {
   applied,
 
-  /// Belum ada kategori yang dipilih; tidak ada permintaan yang dikirim.
   noCategory,
 
-  /// Server gagal dihubungi; filter sebelumnya tetap dipakai.
   failed,
 
-  /// Tergantikan oleh permintaan feed yang lebih baru.
   superseded,
 }
 
-/// State tab "Laporan Kampus" pada layar Cari & Filter (FR-B3).
-///
-/// Pilihan pengguna disimpan sebagai draft dan baru berlaku setelah [apply].
-/// Hasilnya dibaca dari [ReportRepository], feed yang sama dengan Beranda.
 class ReportFilterViewModel extends ChangeNotifier {
   ReportFilterViewModel({
     required this._history,
@@ -60,14 +52,10 @@ class ReportFilterViewModel extends ChangeNotifier {
   TimeRange get timeRange => _timeRange;
   bool get isApplying => _isApplying;
 
-  /// Laporan pada feed yang sedang aktif (sudah difilter server).
   List<SearchResultItem> get results => _results;
 
-  /// Jumlah seluruh laporan yang cocok menurut server.
   int get totalCount => _reports.totalCount ?? _results.length;
 
-  /// Filter terakhir yang berhasil diterapkan di layar ini; null jika belum
-  /// ada, sehingga Beranda tidak menampilkan pesan "Filter diterapkan".
   SearchFilterResult? get appliedResult => _appliedResult;
 
   List<SearchHistoryEntry> get history =>
@@ -77,8 +65,6 @@ class ReportFilterViewModel extends ChangeNotifier {
 
   int countOf(ReportCategory category) =>
       _results.where((item) => item.category == category).length;
-
-  // ── Draft ──────────────────────────────────────────────────────────────
 
   void toggleCategory(ReportCategory category) {
     if (!_categories.remove(category)) _categories.add(category);
@@ -95,8 +81,6 @@ class ReportFilterViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Mengembalikan draft ke bawaan. Hasil yang tampil tidak berubah sampai
-  /// filter diterapkan lagi.
   void reset() {
     _categories
       ..clear()
@@ -106,9 +90,6 @@ class ReportFilterViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ── Penerapan ──────────────────────────────────────────────────────────
-
-  /// Mengirim draft dan [query] ke server. Feed Beranda ikut terfilter.
   Future<FilterApplyStatus> apply(String query) async {
     if (_categories.isEmpty) return FilterApplyStatus.noCategory;
 
@@ -130,7 +111,7 @@ class ReportFilterViewModel extends ChangeNotifier {
           ? FilterApplyStatus.applied
           : FilterApplyStatus.superseded;
     } catch (_) {
-      // Status tetap `failed`; layar yang menampilkan pesannya.
+
     }
     if (_disposed) return status;
 
@@ -144,9 +125,6 @@ class ReportFilterViewModel extends ChangeNotifier {
     return status;
   }
 
-  // ── Hasil ──────────────────────────────────────────────────────────────
-
-  /// Mengirim upvote dari kartu hasil ke server, sama seperti di Beranda.
   Future<bool> upvote(SearchResultItem item, bool isUpvoted, int count) {
     if (isUpvoted) {
       (_profiles ?? UserProfileRepository.instance).addActivity(
@@ -161,7 +139,6 @@ class ReportFilterViewModel extends ChangeNotifier {
     return _reports.syncUpvote(item.id, isUpvoted, count);
   }
 
-  /// Menyalin perubahan dari layar detail ke feed.
   void updateReport(ReportModel report) =>
       _reports.updateById(report.id, report);
 

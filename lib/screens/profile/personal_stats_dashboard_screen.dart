@@ -14,24 +14,13 @@ import 'data/user_profile_repository.dart';
 import 'view_models/personal_stats_view_model.dart';
 import 'widgets/upvote_line_chart_painter.dart';
 
-/// Warna aksen upvote yang sudah dipakai di app (hijau emerald).
 const Color _kUpvoteGreen = Color(0xFF10B981);
 
-/// Warna aksen amber untuk kartu laporan terpopuler.
 const Color _kAmber = Color(0xFFF59E0B);
 
-/// Halaman Dashboard "Kontribusi Saya" (FR-17 & FR-B6).
-///
-/// Ringkasan kontribusi mahasiswa (bukan halaman analitik):
-/// 1. Filter Periode ("Minggu Ini", "Bulan Ini", "Semua Waktu").
-/// 2. Kartu metrik: Laporan Terbit & Total Upvote.
-/// 3. Grafik garis upvote diterima per hari/minggu/bulan (mengikuti filter).
-/// 4. Distribusi kategori ringkas (Kondisi Kampus vs Informasi Penting).
-/// 5. Laporan Terpopuler Saya (navigasi ke detail laporan).
 class PersonalStatsDashboardScreen extends StatefulWidget {
   const PersonalStatsDashboardScreen({super.key, this.viewModel});
 
-  /// Opsional: injeksi [PersonalStatsViewModel] untuk pengujian widget.
   final PersonalStatsViewModel? viewModel;
 
   @override
@@ -67,7 +56,7 @@ class _PersonalStatsDashboardScreenState
 
           return Stack(
             children: [
-              // ── Scrollable Body Konten ─────────────────────────────
+
               Positioned.fill(
                 child: RefreshIndicator(
                   edgeOffset: topPadding + 64,
@@ -90,7 +79,7 @@ class _PersonalStatsDashboardScreenState
                             padding: EdgeInsets.only(bottom: 12),
                             child: LinearProgressIndicator(minHeight: 2),
                           ),
-                        // Angka hanya ditampilkan jika berasal dari server.
+
                         if (stats == null) ...[
                           if (error != null)
                             _buildStatsErrorState(context, isDark, error)
@@ -100,16 +89,14 @@ class _PersonalStatsDashboardScreenState
                             stats.allTimeReports == 0)
                           _buildNewUserEmptyState(context, isDark)
                         else ...[
-                          // Periode ini gagal diperbarui: angkanya mungkin
-                          // belum yang terbaru.
+
                           if (_viewModel.isStale)
                             _buildStatsStaleBanner(context, error!),
-                          // 1. Selector Periode Waktu
+
                           _buildPeriodSelector(context, isDark),
 
                           const SizedBox(height: 12),
 
-                          // 2. Kartu Metrik Utama
                           _buildPrimaryMetrics(
                             context: context,
                             isDark: isDark,
@@ -120,7 +107,6 @@ class _PersonalStatsDashboardScreenState
 
                           const SizedBox(height: 12),
 
-                          // 3. Grafik Upvote Diterima
                           _buildUpvoteChartCard(
                             context: context,
                             isDark: isDark,
@@ -129,7 +115,6 @@ class _PersonalStatsDashboardScreenState
 
                           const SizedBox(height: 12),
 
-                          // 4. Distribusi Kategori (ringkas)
                           _buildCategoryRatioSection(
                             context: context,
                             isDark: isDark,
@@ -140,7 +125,6 @@ class _PersonalStatsDashboardScreenState
 
                           const SizedBox(height: 16),
 
-                          // 5. Laporan Terpopuler Saya
                           _buildMostUpvotedReportCard(
                             context: context,
                             isDark: isDark,
@@ -153,7 +137,6 @@ class _PersonalStatsDashboardScreenState
                 ),
               ),
 
-              // ── Frosted-Glass App Bar Header ───────────────────────
               Positioned(
                 top: 0,
                 left: 0,
@@ -223,11 +206,6 @@ class _PersonalStatsDashboardScreenState
     );
   }
 
-  // ═════════════════════════════════════════════════════════════════════════
-  // Komponen Sub-Widgets
-  // ═════════════════════════════════════════════════════════════════════════
-
-  /// Ditampilkan saat statistik belum pernah berhasil dimuat dari backend.
   Widget _buildStatsErrorState(
     BuildContext context,
     bool isDark,
@@ -298,7 +276,6 @@ class _PersonalStatsDashboardScreenState
     );
   }
 
-  /// Banner kecil saat statistik periode terpilih gagal diperbarui.
   Widget _buildStatsStaleBanner(BuildContext context, String message) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -736,7 +713,6 @@ class _PersonalStatsDashboardScreenState
           ),
           const SizedBox(height: 12),
 
-          // Stacked Progress Bar
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: Container(
@@ -765,7 +741,6 @@ class _PersonalStatsDashboardScreenState
 
           const SizedBox(height: 12),
 
-          // Legenda dua kolom
           Row(
             children: [
               Expanded(
@@ -901,7 +876,7 @@ class _PersonalStatsDashboardScreenState
                 decoration: cardDecoration,
                 child: Row(
                   children: [
-                    // Thumbnail gambar laporan jika ada
+
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
                       child: SizedBox(

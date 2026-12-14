@@ -9,15 +9,6 @@ import '../../../database/draft_dao.dart';
 import '../../../services/auth_session_service.dart';
 import '../models/draft_model.dart';
 
-/// Repository lokal singleton pengelola draft laporan (ChangeNotifier).
-///
-/// Fitur (FR-C2, FR-C3, FR-C4):
-/// - Persistensi lokal menggunakan **SQLite** (`kilas_lokal.db` tabel `drafts`
-///   melalui [DraftDao]) pada platform yang didukung, dengan migrasi otomatis
-///   dari data lama [SharedPreferences] serta fallback untuk Web/Desktop non-SQLite.
-/// - Isolasi draft per `userId` pengguna aktif
-/// - Penyalinan file media ke direktori permanen aplikasi (`getApplicationDocumentsDirectory`)
-///   dan pembersihan file media lokal saat draft dihapus atau berhasil diunggah
 class DraftRepository extends ChangeNotifier {
   DraftRepository._({
     DraftDao? dao,
@@ -50,24 +41,18 @@ class DraftRepository extends ChangeNotifier {
   String _currentUserId = '';
   bool _initialized = false;
 
-  /// ID pengguna aktif yang sedang login.
   String get currentUserId => _currentUserId;
 
-  /// Apakah saat ini penyimpanan aktif menggunakan SQLite.
   bool get usesSqlite => _dao.isSupported;
 
-  /// Daftar draft milik pengguna aktif saat ini (immutable).
   List<DraftModel> get drafts => List.unmodifiable(
     _allDrafts.where((d) => _belongsToCurrentUser(d)).toList(),
   );
 
-  /// Jumlah draft milik pengguna aktif.
   int get draftCount => drafts.length;
 
-  /// Memeriksa apakah pengguna aktif memiliki draft tersimpan.
   bool get hasDrafts => drafts.isNotEmpty;
 
-  /// Apakah ada draft yang sedang dalam proses mengunggah.
   bool get hasUploading =>
       drafts.any((d) => d.status == DraftStatus.mengunggah);
 
@@ -78,7 +63,6 @@ class DraftRepository extends ChangeNotifier {
     return d.userId == _currentUserId;
   }
 
-  /// Memuat draft tersimpan dari SQLite (atau fallback storage) dan memulihkan status.
   Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
@@ -91,8 +75,6 @@ class DraftRepository extends ChangeNotifier {
     await reloadFromStorage();
   }
 
-  /// Memuat ulang seluruh draft dari SQLite (dan memigrasikan data lama
-  /// di [SharedPreferences] jika masih ada).
   Future<void> reloadFromStorage() async {
     try {
       if (_dao.isSupported) {
@@ -107,7 +89,7 @@ class DraftRepository extends ChangeNotifier {
       }
       notifyListeners();
     } catch (_) {
-      // Abaikan jika storage gagal dibaca
+
     }
   }
 
@@ -131,7 +113,7 @@ class DraftRepository extends ChangeNotifier {
       }
       await prefs.remove(_legacyStorageKey);
     } catch (_) {
-      // Abaikan jika gagal migrasi data lama
+
     }
   }
 
@@ -155,7 +137,6 @@ class DraftRepository extends ChangeNotifier {
     }
   }
 
-  /// Menetapkan pengguna aktif (dipanggil saat login, register, splash, logout).
   void setCurrentUser(String userId) {
     if (_currentUserId == userId) return;
     _currentUserId = userId;
@@ -168,7 +149,7 @@ class DraftRepository extends ChangeNotifier {
       final encoded = jsonEncode(_allDrafts.map((d) => d.toMap()).toList());
       await prefs.setString(_legacyStorageKey, encoded);
     } catch (_) {
-      // Abaikan jika gagal menulis ke storage
+
     }
   }
 
@@ -185,8 +166,6 @@ class DraftRepository extends ChangeNotifier {
     return targetDir;
   }
 
-  /// Menyalin file media sementara (dari ImagePicker cache) ke direktori permanen
-  /// aplikasi agar aman dari pembersihan cache sistem sebelum draft diunggah.
   Future<List<String>> _persistMediaFiles(
     String draftId,
     List<String> sourcePaths,
@@ -208,7 +187,6 @@ class DraftRepository extends ChangeNotifier {
       final srcFile = File(srcPath);
       if (!await srcFile.exists()) continue;
 
-      // Sudah berada di folder permanen draft ini: pertahankan
       if (File(srcPath).parent.path == targetDir.path) {
         keptPaths.add(srcPath);
         continue;
@@ -220,7 +198,6 @@ class DraftRepository extends ChangeNotifier {
       keptPaths.add(copied.path);
     }
 
-    // Bersihkan file lama di folder draft yang sudah dihapus pengguna saat edit
     try {
       final keptBasenames = keptPaths
           .map((p) => File(p).uri.pathSegments.last)
@@ -250,9 +227,6 @@ class DraftRepository extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Menyimpan draft baru atau memperbarui draft yang sudah ada (FR-C2 & FR-C3).
-  ///
-  /// Media disalin ke direktori permanen aplikasi dan status di-reset ke [DraftStatus.menunggu].
   Future<DraftModel> saveDraft(DraftModel draft) async {
     if (!_initialized) await init();
 
@@ -283,10 +257,8 @@ class DraftRepository extends ChangeNotifier {
     return normalized;
   }
 
-  /// Alias [saveDraft] untuk pembaruan draft dari mode edit (FR-C3).
   Future<DraftModel> updateDraft(DraftModel draft) => saveDraft(draft);
 
-  /// Memperbarui status unggah draft (Menunggu / Mengunggah / Gagal).
   Future<void> updateStatus(
     String id,
     DraftStatus status, {
@@ -318,7 +290,6 @@ class DraftRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menghapus draft setelah berhasil diunggah (termasuk media lokalnya).
   Future<void> completeUploadedDraft(String id) async {
     _allDrafts.removeWhere((d) => d.id == id);
     await _deleteDraftMediaDir(id);
@@ -330,9 +301,6 @@ class DraftRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menghapus satu draft beserta file medianya (FR-C4).
-  ///
-  /// Menolak penghapusan paksa jika draft sedang berstatus [DraftStatus.mengunggah].
   Future<bool> deleteDraft(String id) async {
     final index = _allDrafts.indexWhere((d) => d.id == id);
     if (index < 0) return false;
@@ -351,7 +319,6 @@ class DraftRepository extends ChangeNotifier {
     return true;
   }
 
-  /// Mengambil draft berdasarkan [id] jika ditemukan.
   DraftModel? getDraft(String id) {
     try {
       return drafts.firstWhere((d) => d.id == id);
@@ -360,9 +327,6 @@ class DraftRepository extends ChangeNotifier {
     }
   }
 
-  /// Menghapus semua draft milik pengguna aktif beserta media lokalnya (FR-C4).
-  ///
-  /// Draft yang sedang berstatus [DraftStatus.mengunggah] tidak dihapus paksa.
   Future<int> clearAll() async {
     final removable = _allDrafts
         .where(

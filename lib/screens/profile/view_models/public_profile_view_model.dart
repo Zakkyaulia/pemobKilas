@@ -13,9 +13,6 @@ typedef PublicReportsLoader = Future<ReportPage> Function({
   required int limit,
 });
 
-/// State Profil Publik (FR-B4): identitas, total, dan laporan berpaginasi.
-///
-/// Paginasinya sendiri, tidak membaca atau mengganti feed Timeline.
 class PublicProfileViewModel extends ChangeNotifier {
   PublicProfileViewModel({
     required this.username,
@@ -45,7 +42,6 @@ class PublicProfileViewModel extends ChangeNotifier {
   int _page = 0;
   int _generation = 0;
 
-  /// Memuat ulang saat ada laporan yang dibuat, diubah, dihapus, atau di-upvote.
   void _onContentChanged() {
     if (_revision == _feed.contentRevision) return;
     _revision = _feed.contentRevision;

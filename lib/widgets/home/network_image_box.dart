@@ -6,11 +6,6 @@ import 'package:flutter/material.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/home_colors.dart';
 
-/// Displays a network or local image with rounded corners, a coloured
-/// placeholder while loading, and an error fallback.
-///
-/// Supports fixed [height] or dynamic [aspectRatio] (e.g. 16:9, 1:1, 4:3, 9:16).
-/// Corner radius uses `rounded-xl` = 12px ([AppRadius.medium]).
 class NetworkImageBox extends StatelessWidget {
   const NetworkImageBox({
     super.key,
@@ -20,16 +15,12 @@ class NetworkImageBox extends StatelessWidget {
     this.semanticLabel,
   });
 
-  /// URL or local file path of the image to display.
   final String imageUrl;
 
-  /// Optional fixed height of the image container.
   final double? height;
 
-  /// Optional aspect ratio (width / height) to dynamically scale image.
   final double? aspectRatio;
 
-  /// Accessibility label for the image.
   final String? semanticLabel;
 
   @override

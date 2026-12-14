@@ -6,7 +6,6 @@ import '../../theme/home_colors.dart';
 import '../../utils/profile_link.dart';
 import '../../theme/home_text_styles.dart';
 
-/// Layar pemindai kamera QR profil real-time menggunakan [MobileScanner].
 class QrScannerScreen extends StatefulWidget {
   const QrScannerScreen({super.key});
 
@@ -81,7 +80,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
       body: Stack(
         alignment: Alignment.center,
         children: [
-          // Live camera stream
+
           MobileScanner(
             controller: _controller,
             onDetect: _onDetect,
@@ -114,7 +113,6 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
             ),
           ),
 
-          // Semi-transparent overlay with center cutout
           IgnorePointer(
             child: ColorFiltered(
               colorFilter: ColorFilter.mode(
@@ -145,7 +143,6 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
             ),
           ),
 
-          // Viewfinder borders
           IgnorePointer(
             child: Container(
               width: scanAreaSize,
@@ -180,7 +177,6 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
             ),
           ),
 
-          // Instructions at bottom
           Positioned(
             bottom: 50,
             left: 24,

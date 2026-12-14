@@ -47,7 +47,6 @@ void main() {
     FeedCacheDao dao() =>
         FeedCacheDao(database: database, userId: () async => userId);
 
-    /// Server tiruan; [respond] boleh melempar untuk meniru offline.
     ReportRepository repo(FutureOr<ReportPage> Function(String? category) respond) =>
         ReportRepository.forTesting(
           cache: dao(),
@@ -80,7 +79,7 @@ void main() {
       expect(first.badgeLabel, report('2').badgeLabel);
       expect(first.media, ['http://server/2.jpg']);
       expect(first.createdAt, DateTime.utc(2026, 12, 10, 3));
-      // Halaman berikutnya tidak diminta selama masih memakai cache.
+
       await offline.loadMore();
       expect(offline.length, 2);
     });

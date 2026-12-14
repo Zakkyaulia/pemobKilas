@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/home_text_styles.dart';
 
-/// Komponen kartu metrik statistik kontribusi yang reusable.
-/// Digunakan pada [ProfileStatsRow] dan [PublicProfileScreen].
 class StatMetricCard extends StatelessWidget {
   const StatMetricCard({
     super.key,

@@ -4,27 +4,18 @@ import '../../theme/app_palette.dart';
 import '../../theme/home_colors.dart';
 import '../../theme/home_text_styles.dart';
 
-/// Gap between avatar and text column (Tailwind `gap-2.5` = 10px).
 const double _kAvatarGap = 10;
 
-/// Gap between name and username (Tailwind `gap-1.5` = 6px).
 const double _kNameUsernameGap = 6;
 
-/// Gap between meta icon and text (Tailwind `gap-1` = 4px).
 const double _kMetaGap = 4;
 
-/// Outer gap between left content and badge (Tailwind `gap-2` = 8px).
 const double _kOuterGap = 8;
 
-/// Name font size override (HTML `text-[15px]`).
 const double _kNameFontSize = 15;
 
-/// Meta icon size (HTML `text-[13px]`).
 const double _kMetaIconSize = 13;
 
-/// Top row of a report / info card showing author identity,
-/// location + timestamp metadata, and a status badge.
-///
 class ReportCardHeader extends StatelessWidget {
   const ReportCardHeader({
     super.key,
@@ -38,29 +29,20 @@ class ReportCardHeader extends StatelessWidget {
     this.onAuthorTap,
   });
 
-  /// Leading avatar widget ([UserAvatar]).
   final Widget avatar;
 
-  /// Author display name.
   final String displayName;
 
-  /// Handle like "@zakkyaldrin" — shown for regular users.
   final String? username;
 
-
-  /// Icon shown before [metaText] (e.g. [Icons.location_on]).
   final IconData metaIcon;
 
-  /// Color of [metaIcon].
   final Color metaIconColor;
 
-  /// Location + timestamp string (e.g. "Gedung GKB C • 15m lalu").
   final String metaText;
 
-  /// Trailing status badge widget ([StatusBadge]).
   final Widget badge;
 
-  /// Optional callback when user taps author identity (avatar or name).
   final VoidCallback? onAuthorTap;
 
   @override
@@ -95,7 +77,6 @@ class ReportCardHeader extends StatelessWidget {
   }
 }
 
-/// Name + meta lines displayed next to the avatar.
 class _NameMetaColumn extends StatelessWidget {
   const _NameMetaColumn({required this.header});
 
@@ -119,7 +100,6 @@ class _NameMetaColumn extends StatelessWidget {
   }
 }
 
-/// First line: display name + optional @username or verified badge.
 class _NameRow extends StatelessWidget {
   const _NameRow({required this.header});
 
@@ -159,7 +139,6 @@ class _NameRow extends StatelessWidget {
   }
 }
 
-/// Second line: location/schedule icon + descriptive text.
 class _MetaRow extends StatelessWidget {
   const _MetaRow({
     required this.icon,

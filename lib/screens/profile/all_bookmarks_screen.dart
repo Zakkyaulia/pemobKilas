@@ -13,7 +13,6 @@ import '../home/report_detail_screen.dart';
 import 'data/user_profile_repository.dart';
 import 'models/user_profile_model.dart';
 
-/// Halaman khusus untuk melihat seluruh koleksi Bookmark mahasiswa (Daftar Lengkap).
 class AllBookmarksScreen extends StatefulWidget {
   const AllBookmarksScreen({super.key});
 
@@ -84,7 +83,7 @@ class _AllBookmarksScreenState extends State<AllBookmarksScreen> {
                   40,
                 ),
                 children: [
-                  // Search Box
+
                   TextField(
                     onChanged: (val) => setState(() => _searchQuery = val),
                     style: HomeTextStyles.bodyMd.copyWith(
@@ -291,7 +290,6 @@ class _AllBookmarksScreenState extends State<AllBookmarksScreen> {
                 ],
               ),
 
-              // Header frosted glass
               Positioned(
                 top: 0,
                 left: 0,

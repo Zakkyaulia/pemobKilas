@@ -19,12 +19,6 @@ typedef ShareExecutor = Future<void> Function({
   Rect? sharePositionOrigin,
 });
 
-/// Helper terpusat untuk membagikan tautan laporan KILAS (FR-A4 / FR-07).
-///
-/// Menyediakan:
-/// - Pembentukan URL & ringkasan teks laporan (`<shareBaseUrl>/p/<id>`)
-/// - Bottom sheet dengan pilihan **Bagikan ke Aplikasi Lain** (`share_plus`)
-///   dan **Salin Tautan** (`Clipboard`).
 abstract final class ReportShareHelper {
   static ShareExecutor _shareExecutor = _defaultShareExecutor;
 
@@ -47,11 +41,9 @@ abstract final class ReportShareHelper {
     );
   }
 
-  /// Tautan publik unik untuk satu laporan.
   static String buildReportUrl(String reportId) =>
       '${AppConfig.shareBaseUrl}/p/${reportId.trim()}';
 
-  /// Menyusun teks lengkap untuk dibagikan ke aplikasi perpesanan lain.
   static String buildShareText(ReportModel report) {
     final url = buildReportUrl(report.id);
     final rawTitle = (report.title ?? report.contentTitle ?? '').trim();
@@ -69,7 +61,6 @@ abstract final class ReportShareHelper {
     return lines.join('\n');
   }
 
-  /// Menyalin tautan laporan ke clipboard dan menampilkan feedback SnackBar.
   static Future<void> copyLink(
     BuildContext context,
     ReportModel report,
@@ -79,14 +70,12 @@ abstract final class ReportShareHelper {
     AppSnackbar.showSuccess(context, 'Tautan laporan disalin ke clipboard');
   }
 
-  /// Membuka native share sheet untuk membagikan tautan & ringkasan laporan.
-  /// Jika platform tidak mendukung share sheet, otomatis fallback menyalin tautan.
   static Future<void> shareViaSystemSheet(
     BuildContext context,
     ReportModel report,
   ) async {
     Rect? origin;
-    // Dari Beranda, context milik sliver sehingga bukan RenderBox: jangan di-cast.
+
     final box = context.findRenderObject();
     if (box is RenderBox && box.hasSize) {
       origin = box.localToGlobal(Offset.zero) & box.size;
@@ -111,7 +100,6 @@ abstract final class ReportShareHelper {
     }
   }
 
-  /// Menampilkan bottom sheet pilihan berbagi tautan laporan.
   static Future<void> showShareSheet(
     BuildContext context,
     ReportModel report,

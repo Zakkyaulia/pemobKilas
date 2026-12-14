@@ -12,10 +12,6 @@ import '../all_activities_screen.dart';
 import '../data/user_profile_repository.dart';
 import '../models/user_profile_model.dart';
 
-/// Tab Riwayat Aktivitas Pribadi di Profil (FR-C5).
-///
-/// Menampilkan ringkasan aktivitas terbaru dengan filter jenis & waktu,
-/// aksi hapus satuan/semua, navigasi ke detail laporan, dan tombol "Lihat Semua".
 class ProfileActivityTab extends StatefulWidget {
   const ProfileActivityTab({super.key});
 
@@ -204,7 +200,7 @@ class _ProfileActivityTabState extends State<ProfileActivityTab> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Filter Bar
+
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.lg,
@@ -265,7 +261,6 @@ class _ProfileActivityTabState extends State<ProfileActivityTab> {
               ),
             ),
 
-            // Date quick filter chips
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: SingleChildScrollView(

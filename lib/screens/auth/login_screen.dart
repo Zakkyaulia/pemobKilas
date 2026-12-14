@@ -18,38 +18,17 @@ import '../profile/data/user_profile_repository.dart';
 import '../profile/models/user_profile_model.dart';
 import 'register_screen.dart';
 
-/// The Login screen for KILAS — Mahasiswa authentication.
-///
-/// This is the entry point for user authentication. It orchestrates
-/// the login UI layout composed of modular child widgets:
-///
-/// ```
-/// Scaffold
-///  └── SafeArea
-///       └── SingleChildScrollView (keyboard-safe)
-///            └── ConstrainedBox (min full height)
-///                 └── Padding
-///                      └── Column
-///                           ├── LoginHeader
-///                           ├── LoginForm
-///                           └── Registration link
-/// ```
-///
-/// The screen is fully scrollable to prevent overflow when the
-/// soft keyboard is displayed. Layout is responsive and centers
-/// content within a max-width constraint for larger devices.
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
 
   void _handleLogin(BuildContext context, AuthResult result) async {
-    // Simpan sesi login: identifier + token JWT + data user dari response backend
+
     await AuthSessionService.saveSession(
       identifier: result.user.email,
       token: result.token,
       userData: result.user.toJson(),
     );
 
-    // Sinkronkan profil aktif pengguna di UserProfileRepository
     UserProfileRepository.instance.setProfile(
       UserProfileModel(
         userId: result.user.userId,
@@ -64,7 +43,6 @@ class LoginScreen extends StatelessWidget {
       ),
     );
 
-    // Sinkronkan token FCM perangkat dan notifikasi segera setelah login.
     unawaited(notificationService.refreshNow(showNewBanner: false));
 
     if (!context.mounted) return;
@@ -85,7 +63,6 @@ class LoginScreen extends StatelessWidget {
       ),
     );
 
-    // Navigasi ke MainScreen setelah login (yang memuat HomeScreen)
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (context) => const MainScreen()),
     );
@@ -111,7 +88,7 @@ class LoginScreen extends StatelessWidget {
             ),
             child: Center(
               child: ConstrainedBox(
-                // Cap width for tablets / landscape — login card stays readable.
+
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -119,16 +96,14 @@ class LoginScreen extends StatelessWidget {
                   ),
                   child: Column(
                     children: [
-                      // ── Header ──────────────────────────────────────
+
                       const LoginHeader(),
 
-                      // ── Login Form Card ─────────────────────────────
                       LoginForm(
                         onSubmit: (AuthResult result) => _handleLogin(context, result),
                       ),
                       const SizedBox(height: AppSpacing.xl),
 
-                      // ── Registration Link ───────────────────────────
                       _buildRegistrationLink(context),
                       const SizedBox(height: AppSpacing.lg),
                     ],

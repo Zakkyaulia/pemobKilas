@@ -4,24 +4,14 @@ import '../../theme/home_colors.dart';
 import '../../theme/home_shadows.dart';
 import '../../theme/home_text_styles.dart';
 
-/// Horizontal padding (Tailwind `px-3` = 12px).
 const double _kHorizontalPadding = 12;
 
-/// Vertical padding (Tailwind `py-1.5` = 6px).
 const double _kVerticalPadding = 6;
 
-/// Gap between icon and count (Tailwind `gap-1.5` = 6px).
 const double _kGap = 6;
 
-/// Arrow icon size (HTML `text-[16px]`).
 const double _kIconSize = 16;
 
-/// Toggle-able upvote pill button with an arrow icon and count.
-///
-/// **Active state**: blue background ([HomeColors.primaryContainer]),
-/// white text, small shadow.
-/// **Inactive state**: subtle grey background ([HomeColors.surfaceSubtle]),
-/// dark text, no shadow.
 class UpvoteButton extends StatefulWidget {
   const UpvoteButton({
     super.key,
@@ -32,19 +22,14 @@ class UpvoteButton extends StatefulWidget {
     this.onCooldownTriggered,
   });
 
-  /// Starting vote count.
   final int initialCount;
 
-  /// Whether the button starts in the active (upvoted) state.
   final bool initialIsUpvoted;
 
-  /// Called when the upvote state changes.
   final void Function(bool isUpvoted, int count)? onChanged;
 
-  /// Cooldown duration between consecutive taps (anti-spam validation).
   final Duration cooldownDuration;
 
-  /// Called when the user taps within the cooldown period (validation rejection).
   final VoidCallback? onCooldownTriggered;
 
   @override
@@ -76,16 +61,14 @@ class _UpvoteButtonState extends State<UpvoteButton> {
   void _toggle() {
     final now = DateTime.now();
 
-    // ── 3. Validation: Cooldown rate-limit check (< 2 detik dianggap spam/invalid) ──
     if (_lastTapTime != null &&
         now.difference(_lastTapTime!) < widget.cooldownDuration) {
       widget.onCooldownTriggered?.call();
-      return; // Tolak aksi: state tidak berubah
+      return;
     }
 
     _lastTapTime = now;
 
-    // ── 2. State: Update status dan jumlah vote hanya jika lolos validasi ──
     setState(() {
       _isUpvoted = !_isUpvoted;
       _count += _isUpvoted ? 1 : -1;

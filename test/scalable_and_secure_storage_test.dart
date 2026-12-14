@@ -52,7 +52,7 @@ void main() {
         expect(await AuthSessionService.isLoggedIn(), isTrue);
         expect(await AuthSessionService.getToken(), 'jwt-rahasia-123');
         expect(secureStore.data['kilas_auth_token'], 'jwt-rahasia-123');
-        // Pastikan tidak tersisa di SharedPreferences (plain text).
+
         expect(prefs.getString('kilas_auth_token'), isNull);
       },
     );
@@ -115,7 +115,7 @@ void main() {
       addTearDown(cmd.dispose);
 
       final first = cmd.execute();
-      final second = cmd.execute(); // harus diabaikan saat running
+      final second = cmd.execute();
 
       expect(cmd.running, isTrue);
       expect(calls, 1);

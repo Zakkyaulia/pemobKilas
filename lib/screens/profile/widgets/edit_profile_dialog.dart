@@ -8,9 +8,6 @@ import '../../../theme/home_text_styles.dart';
 import '../../../services/user_api_service.dart';
 import '../data/user_profile_repository.dart';
 
-/// Modal dialog untuk mengubah informasi profil pengguna (FR-03).
-///
-/// Pengguna dapat memperbarui nama, username, bio, serta fakultas & jurusan (opsional).
 class EditProfileDialog extends StatefulWidget {
   const EditProfileDialog({super.key});
 
@@ -35,7 +32,6 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
   late final TextEditingController _fakultasController;
   bool _isSaving = false;
 
-  /// Ditampilkan di dalam lembar: SnackBar akan tertutup oleh lembar ini.
   String? _errorMessage;
 
   @override
@@ -74,7 +70,6 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
       return;
     }
 
-    // Username boleh diganti (QR profil ikut username baru); aturan sama dengan register.
     final cleanUsername = username.replaceFirst('@', '').toLowerCase();
     if (!RegExp(r'^[a-zA-Z0-9_.]{3,30}$').hasMatch(cleanUsername)) {
       showError('Username 3–30 karakter: huruf, angka, titik, atau garis bawah.');
@@ -96,7 +91,7 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
         nama: nama,
         username: cleanUsername.toLowerCase(),
         bio: bio,
-        // String kosong = dikosongkan (fakultas & jurusan opsional).
+
         fakultas: fakultas,
         jurusan: jurusan,
       );

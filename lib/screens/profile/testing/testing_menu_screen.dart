@@ -6,10 +6,6 @@ import '../../../theme/home_colors.dart';
 import '../../../theme/home_text_styles.dart';
 import 'notification_test_screen.dart';
 
-/// Menu Testing: kumpulan alat uji untuk demo dan pengembangan.
-///
-/// Dibuka dari Pengaturan. Saat ini berisi Uji Notifikasi (FR-A8 & FR-B7);
-/// alat uji lain cukup ditambahkan sebagai [_TestingMenuTile] baru.
 class TestingMenuScreen extends StatelessWidget {
   const TestingMenuScreen({super.key});
 

@@ -8,8 +8,7 @@ void main() {
   group('Refactoring Verification - ReportRepository (Single Source of Truth)', () {
     test('Mengupdate status laporan di repository langsung memicu listener secara real-time', () {
       final repo = ReportRepository.instance;
-      // Repository tidak lagi berisi data dummy; isi satu laporan contoh
-      // dengan format yang sama seperti respons GET /api/reports.
+
       repo.addReport(ReportModel.fromMap({
         'id': 'tes-1',
         'category': 'kondisi_kampus',
@@ -33,7 +32,6 @@ void main() {
 
       repo.addListener(listener);
 
-      // Mutasi data (misal upvote dari Detail Screen atau Search Screen)
       final updatedReport = firstReport.copyWith(
         isUpvoted: !initialVoteState,
         upvoteCount: initialCount + (!initialVoteState ? 1 : -1),
@@ -41,12 +39,10 @@ void main() {
 
       repo.updateById(firstReport.id, updatedReport);
 
-      // Verifikasi: listener screen otomatis terpicu tanpa perlu passing data manual
       expect(listenerCalled, isTrue, reason: 'Listener wajib terpicu secara instan');
       expect(repo[0].upvoteCount, equals(updatedReport.upvoteCount));
       expect(repo[0].isUpvoted, equals(updatedReport.isUpvoted));
 
-      // Kembalikan ke state semula
       repo.updateById(firstReport.id, firstReport);
       repo.removeListener(listener);
     });
@@ -81,10 +77,8 @@ void main() {
         ),
       );
 
-      // Verifikasi angka awal
       expect(find.text('10'), findsOneWidget);
 
-      // Tap pertama: Sukses
       await tester.tap(find.byType(UpvoteButton));
       await tester.pump();
 
@@ -93,7 +87,6 @@ void main() {
       expect(currentVoteCount, equals(11));
       expect(find.text('11'), findsOneWidget);
 
-      // Tap kedua segera setelahnya (< 2 detik cooldown): Harus diblokir!
       await tester.tap(find.byType(UpvoteButton));
       await tester.pump();
 
@@ -101,7 +94,6 @@ void main() {
       expect(cooldownTriggered, isTrue, reason: 'Callback cooldown wajib terpicu untuk feedback user');
       expect(currentVoteCount, equals(11), reason: 'Angka tidak boleh bertambah saat cooldown');
 
-      // Setelah 2.1 detik waktu nyata berlalu, tap ketiga harus diterima kembali
       await tester.runAsync(() async {
         await Future.delayed(const Duration(milliseconds: 2100));
       });

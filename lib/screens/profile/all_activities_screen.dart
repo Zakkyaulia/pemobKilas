@@ -14,13 +14,6 @@ import '../home/report_detail_screen.dart';
 import 'data/user_profile_repository.dart';
 import 'models/user_profile_model.dart';
 
-/// Halaman penuh untuk melihat seluruh riwayat aktivitas pribadi (FR-C5).
-///
-/// Mendukung:
-/// - Filter jenis aktivitas: Semua, Buat Laporan, Edit Laporan, Hapus Laporan, Upvote, Bookmark
-/// - Filter tanggal: Semua Waktu, Hari Ini, 7 Hari Terakhir, 30 Hari Terakhir, Pilih Tanggal Kustom
-/// - Hapus item aktivitas satuan (swipe atau tombol hapus) & Hapus Riwayat keseluruhan
-/// - Navigasi ke [ReportDetailScreen] atau pesan "Laporan ini telah dihapus"
 class AllActivitiesScreen extends StatefulWidget {
   const AllActivitiesScreen({super.key});
 
@@ -308,7 +301,7 @@ class _AllActivitiesScreenState extends State<AllActivitiesScreen> {
                     40,
                   ),
                   children: [
-                    // Filter Jenis Aktivitas
+
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
@@ -350,7 +343,6 @@ class _AllActivitiesScreenState extends State<AllActivitiesScreen> {
 
                     const SizedBox(height: 8),
 
-                    // Filter Rentang Tanggal
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
@@ -441,7 +433,6 @@ class _AllActivitiesScreenState extends State<AllActivitiesScreen> {
                 ),
               ),
 
-              // Header frosted glass
               Positioned(
                 top: 0,
                 left: 0,

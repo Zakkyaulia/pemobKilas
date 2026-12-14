@@ -105,7 +105,6 @@ void main() {
         sharedText = text;
       });
 
-      // Context milik sliver: render object-nya bukan RenderBox.
       late BuildContext sliverContext;
       await tester.pumpWidget(
         MaterialApp(

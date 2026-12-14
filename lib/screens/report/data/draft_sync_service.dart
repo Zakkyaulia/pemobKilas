@@ -17,12 +17,6 @@ import 'draft_repository.dart';
 typedef DraftUploadExecutor = Future<ReportModel> Function(DraftModel draft);
 typedef ConnectivityChecker = Future<bool> Function();
 
-/// Layanan sinkronisasi otomatis dan manual untuk antrean draft offline (FR-C2).
-///
-/// - Mendengarkan perubahan status koneksi jaringan via [connectivity_plus]
-/// - Mendengarkan siklus hidup aplikasi (`AppLifecycleState.resumed`)
-/// - Mengunggah otomatis draft berstatus [DraftStatus.menunggu] secara berurutan
-/// - Tidak mengulang otomatis draft berstatus [DraftStatus.gagal] (mencegah infinite retry loop)
 class DraftSyncService with WidgetsBindingObserver {
   DraftSyncService._({
     DraftRepository? draftRepository,
@@ -69,7 +63,6 @@ class DraftSyncService with WidgetsBindingObserver {
 
   bool get isSyncing => _isSyncing;
 
-  /// Mengecek apakah perangkat saat ini memiliki koneksi jaringan aktif.
   Future<bool> checkOnline() => _connectivityChecker();
 
   static Future<ReportModel> _defaultUploader(DraftModel draft) {
@@ -117,7 +110,6 @@ class DraftSyncService with WidgetsBindingObserver {
     }
   }
 
-  /// Memvalidasi kelengkapan data draft sebelum dikirim ke endpoint `POST /api/reports`.
   String? _validateDraftForUpload(DraftModel draft) {
     final title = draft.title?.trim() ?? '';
     final description = draft.description?.trim() ?? '';
@@ -143,7 +135,6 @@ class DraftSyncService with WidgetsBindingObserver {
     return null;
   }
 
-  /// Mengunggah satu draft secara manual (tombol "Unggah Sekarang").
   Future<({bool success, String message})> uploadSingleDraft(
     String draftId,
   ) async {
@@ -187,10 +178,6 @@ class DraftSyncService with WidgetsBindingObserver {
     return _executeUpload(draft, showToast: false);
   }
 
-  /// Memproses seluruh draft berstatus [DraftStatus.menunggu] secara berurutan.
-  ///
-  /// Jika [includeFailed] bernilai `true` (aksi manual "Unggah Semua"), draft
-  /// berstatus [DraftStatus.gagal] juga ikut dicoba ulang.
   Future<({int uploaded, int failed})> syncPendingDrafts({
     bool includeFailed = false,
   }) async {
@@ -256,7 +243,6 @@ class DraftSyncService with WidgetsBindingObserver {
       await _uploader(draft);
       await _draftRepo.completeUploadedDraft(draft.id);
 
-      // Segarkan statistik & riwayat aktivitas pengguna
       _onUploadSuccess();
 
       final successMsg = 'Draft "${draft.displayTitle}" berhasil diunggah.';
